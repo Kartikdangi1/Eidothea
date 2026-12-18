@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "eidothea"
 version = "0.1.0"
-description = "Reproducible literature landscapes: harvest, probe, tag, rank and link papers into one graph"
+description = "Literature research toolkit: find a field's papers across many sources into one store, measure coverage, rank by meaning, and answer questions with quote-checked summaries"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

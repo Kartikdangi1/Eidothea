@@ -7,9 +7,10 @@
 
 # Eidothea
 
-**Reproducible literature landscapes.**<br>
-Harvest paper metadata, follow focused questions, tag every paper with a field taxonomy,
-rank what to read, and link it all into one graph of papers, topics and citations.
+**A literature research toolkit.**<br>
+Find a field's papers across 20+ sources and early-discovery feeds into one deduplicated store,
+measure coverage, rank by meaning, and answer questions with quote-checked summaries.<br>
+Command line, Python API and MCP server.
 
 [![CI](https://github.com/Kartikdangi1/eidothea/actions/workflows/ci.yml/badge.svg)](https://github.com/Kartikdangi1/eidothea/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
