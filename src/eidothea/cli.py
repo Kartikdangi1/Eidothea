@@ -17,6 +17,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "fetch-citations": ("sources.fetch_citations", "citation counts (Semantic Scholar)"),
     "fetch-references": ("sources.fetch_references", "citation edges: who cites whom (Semantic Scholar)"),
     "fetch-fulltext": ("fulltext.fetch", "full text of each paper: local files, S2ORC, arXiv, PMC, open-access PDFs"),
+    "find-free": ("fulltext.free_versions", "legal free versions of paywalled papers (OA copies, preprints, author pages)"),
     "fetch-s2orc": ("fulltext.s2orc_download", "download the S2ORC full-text dataset (needs S2_API_KEY)"),
     # find papers into the paper store
     "discover": ("discover.run", "a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC, ... at once"),

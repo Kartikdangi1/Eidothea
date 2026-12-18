@@ -6,6 +6,11 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Legal free versions of paywalled papers: `find-free` and three new `fetch-fulltext` sources:
+  `arxiv-title` (the preprint by exact title), `openalex-oa` (every open-access location, including those of
+  same-title sibling records such as a journal paper's free conference version) and `github` (arXiv links
+  and PDFs in the authors' repositories and project pages). A free PDF must show the paper's title before
+  it is accepted. MCP tool `find_free`.
 - Probes `affordance_learning_manipulation` and `neural_feature_fields_robotics` in `robot_learning`.
 - `querylang.Matcher`: probe tagging about 40 times faster (0.4 ms a paper for all 235 probes).
 - Faster discovery: probes of one source run in parallel, OpenAlex paced at about 7 requests a second,

@@ -163,7 +163,7 @@ pip install -e ".[mcp]"
 claude mcp add eidothea -- eidothea mcp          # Claude Code; other clients: command "eidothea", args ["mcp"]
 ```
 
-Its 21 tools follow one pattern: compact results by default, depth on request, long work in the
+Its 22 tools follow one pattern: compact results by default, depth on request, long work in the
 background. `overview` shows what is on; `discover`, `snowball`, `scan_venues`, `fetch_fulltext`,
 `summarize` and `recall_build` start background jobs polled with `job_status` (per-source health, log
 tail); `search_papers` lists papers without text; `get_paper(id, view=...)` returns the record, the
@@ -189,6 +189,17 @@ arXiv's HTML version (built from the authors' LaTeX, so no OCR is needed), arXiv
 (through `pandoc`), PubMed Central XML, CORE, and open-access PDFs found by Unpaywall and Semantic
 Scholar. Papers are fetched in parallel while every host is paced on its own, results are cached, and
 reruns only fetch new papers. `eidothea fetch-fulltext --list-sources` shows what each source needs.
+
+**Free versions of paywalled papers.** Most journal and conference papers have a version their authors or
+publishers made free. `fetch-fulltext` looks for it before giving up, and `eidothea find-free DOI ...` lists
+what it finds without downloading. The routes:
+- the arXiv preprint, found by exact title;
+- every open-access location OpenAlex lists, including those of the paper's other OpenAlex records (a
+  journal paper's free conference version, for example);
+- Semantic Scholar's and Unpaywall's open-access links, often the authors' or labs' own pages;
+- the authors' GitHub repositories and project pages.
+
+A PDF is accepted only if it shows the paper's title. Shadow libraries and request forums are not used.
 
 **Summaries you can check.**
 

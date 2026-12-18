@@ -42,6 +42,8 @@ HOST_GAPS = {
     "api.core.ac.uk": 1.0,
     "api.biorxiv.org": 1.0,
     "api.crossref.org": 0.1,
+    "api.github.com/search": 6.5,     # GitHub search without a token: 10 requests a minute
+    "api.github.com": 1.0,
     # static proceedings sites behind CDNs, no crawl-delay in robots.txt (checked 2026-12): 4 pages a second
     "proceedings.mlr.press": 0.25,
     "openaccess.thecvf.com": 0.25,

@@ -349,5 +349,7 @@ class SemanticScholarPdfSource(Source):
 
 
 def default_chain(local: list[str], s2orc_dir: str | None) -> list[Source]:
+    from eidothea.fulltext.free_versions import ArxivTitleSource, GitHubSource, OpenAlexFreeSource
     return [LocalSource(local), S2orcSource(s2orc_dir), ArxivHtmlSource(), ArxivSourceSource(), PmcSource(),
-            CoreSource(), UnpaywallSource(), SemanticScholarPdfSource(), ArxivPdfSource()]
+            ArxivTitleSource(), OpenAlexFreeSource(), CoreSource(), UnpaywallSource(), SemanticScholarPdfSource(),
+            GitHubSource(), ArxivPdfSource()]

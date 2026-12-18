@@ -388,6 +388,17 @@ def build() -> FastMCP:
 
     @mcp.tool
     @quiet
+    def find_free(ids: list[str], github: bool = True) -> dict:
+        """Legal free versions of paywalled papers (DOIs): the arXiv preprint, free-to-read publisher PDFs,
+        repository and conference copies, author pages, the authors' GitHub repos. Up to 5 ids; nothing is
+        downloaded. Shadow libraries are never used."""
+        from eidothea.fulltext.free_versions import find_free as ff
+        if len(ids) > 5:
+            raise ToolError("at most 5 ids per call; fetch_fulltext tries these routes for any number of papers")
+        return {"papers": [ff(i, github=github) for i in ids]}
+
+    @mcp.tool
+    @quiet
     def summarize(ids: list[str] | None = None, mode: str = "auto", workers: int = 8) -> dict:
         """Background job: evidence cards, and verified model summaries when a model server is configured
         (mode auto | card | model). Runs on fetched full texts."""
