@@ -1,5 +1,10 @@
 <div align="center">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo.svg" alt="Eidothea logo: a magnifying glass over the sea, with a citation network in the lens" width="140">
+</picture>
+
 # Eidothea
 
 **Reproducible literature landscapes.**<br>

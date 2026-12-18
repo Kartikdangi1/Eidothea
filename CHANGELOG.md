@@ -6,6 +6,8 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- A logo (a magnifying glass over the sea, with a citation network in the lens), drawn by
+  `scripts/make_logo.py`, in light and dark versions; shown in the README and on the docs site.
 - Semantic search (`eidothea semantic rank|find|similar|duplicates|index`): local sentence embeddings
   (`eidothea[semantic]`, default `BAAI/bge-small-en-v1.5`, cached in the store) or TF-IDF without
   dependencies. `find` lists papers that read like a field but matched none of its probes.
