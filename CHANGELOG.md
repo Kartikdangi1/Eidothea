@@ -6,6 +6,18 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Full text and summaries without an agent:
+  - `fetch-fulltext` gets each paper's full text from local bulk downloads, S2ORC, arXiv HTML, arXiv
+    LaTeX source (pandoc), PubMed Central, CORE, Unpaywall and Semantic Scholar open-access PDFs,
+    in parallel with one pace per host, cached and resumable.
+  - Parsers for arXiv's LaTeXML HTML, JATS (PMC, bioRxiv MECA), TEI (GROBID), S2ORC records and PDF
+    text (GROBID, Docling or PyMuPDF).
+  - `summarize` writes an extractive evidence card for every paper and, with a local OpenAI-compatible
+    model (vLLM, Ollama), a summary in which every claim carries a verbatim quote; a verifier checks
+    every quote and number against the full text.
+  - `fetch-s2orc` downloads the S2ORC dataset; `build-catalog --summaries` adds summary status.
+- `eidothea.http`: polite HTTP with one pace per host, thread-safe, API keys kept off the command line.
+- `fetch-citations` sends `S2_API_KEY` when set.
 - Probe sets, one module per field in `eidothea.probes.sets`: `robot_learning`, `humanoid`,
   `ml_transfer` and `neuro`, each with its queries, groups, scoring themes and trends.
 - `scan-arxiv-recent`: every new paper per probe, updated incrementally.

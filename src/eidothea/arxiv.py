@@ -1,7 +1,7 @@
 """A small, polite arXiv API client shared by every probe, downloader and the bibliography builder.
 
-* At least ``GAP`` seconds between requests to arXiv, across the whole process (arXiv asks for one
-  request every 3 seconds).
+* At least 3 seconds between requests to arXiv, across all threads of the process (``eidothea.http``
+  paces every host separately).
 * Requests go through the system ``curl``. Plain ``urllib`` requests were refused with HTTP 406 by
   arXiv's front end more often than ``curl`` from the same machine.
 * Non-200 answers (429, 406, 5xx) are retried with growing waits. If a run keeps getting 406 or
@@ -14,47 +14,30 @@ automated clients.
 
 from __future__ import annotations
 
-import os
 import re
-import subprocess
-import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from eidothea import __version__
+from eidothea import http
 
 API = "https://export.arxiv.org/api/query"
-GAP = 3.5
 NS = {"a": "http://www.w3.org/2005/Atom", "x": "http://arxiv.org/schemas/atom",
       "o": "http://a9.com/-/spec/opensearch/1.1/"}
 CODE_RE = re.compile(r"https?://(?:www\.)?(?:github|gitlab|bitbucket|huggingface)\.(?:com|org|io|co)/[^\s)\]}>,\"']+",
                      re.IGNORECASE)
-_last = [0.0]
 
 
 def user_agent() -> str:
-    contact = os.environ.get("EIDOTHEA_CONTACT", "").strip()
-    return f"eidothea/{__version__} (literature mapping{'; ' + contact if contact else ''})"
+    return http.user_agent()
 
 
-def get(url: str, *, timeout: float = 120, attempts: int = 8, gap: float = GAP) -> bytes:
-    """GET ``url`` with pacing and retries; return the body of the first 200 answer."""
-    for attempt in range(1, attempts + 1):
-        wait = gap - (time.monotonic() - _last[0])
-        if wait > 0:
-            time.sleep(wait)
-        _last[0] = time.monotonic()
-        p = subprocess.run(["curl", "-sS", "-L", "--max-time", str(timeout), "-A", user_agent(),
-                            "-w", "\n__HTTP__%{http_code}", url], capture_output=True, timeout=timeout + 20, check=False)
-        body, _, code = p.stdout.rpartition(b"\n__HTTP__")
-        if code.strip() == b"200":
-            return body
-        pause = min(20.0 * attempt, 180.0)
-        print(f"  http {code.strip().decode() or '0'}; waiting {pause:.0f}s (attempt {attempt}/{attempts})",
-              flush=True)
-        time.sleep(pause)
-    raise RuntimeError("giving up: " + url[:150])
+def get(url: str, *, timeout: float = 120, attempts: int = 8, gap: float | None = None) -> bytes:
+    """GET ``url`` paced per host (``eidothea.http``), with retries; return the body of a 200 answer."""
+    resp = http.request(url, timeout=timeout, attempts=attempts, gap=gap)
+    if not resp.ok:
+        raise RuntimeError(f"http {resp.status}: {url[:150]}")
+    return resp.body
 
 
 def _text(el: ET.Element | None) -> str:
@@ -109,7 +92,7 @@ def download_pdf(arxiv_id: str, dest: Path) -> tuple[bool, str]:
     """Save the PDF of ``arxiv_id`` to ``dest``; return (ok, detail)."""
     try:
         data = get(f"https://arxiv.org/pdf/{arxiv_id}", timeout=180, attempts=4)
-    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+    except RuntimeError as exc:
         return False, str(exc)
     if not data.startswith(b"%PDF"):
         return False, "response was not a PDF"

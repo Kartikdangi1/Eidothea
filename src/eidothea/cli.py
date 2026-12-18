@@ -16,6 +16,8 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "crossref-scan": ("sources.crossref_scan", "journal articles from Crossref"),
     "fetch-citations": ("sources.fetch_citations", "citation counts (Semantic Scholar)"),
     "fetch-references": ("sources.fetch_references", "citation edges: who cites whom (Semantic Scholar)"),
+    "fetch-fulltext": ("fulltext.fetch", "full text of each paper: local files, S2ORC, arXiv, PMC, open-access PDFs"),
+    "fetch-s2orc": ("fulltext.s2orc_download", "download the S2ORC full-text dataset (needs S2_API_KEY)"),
     # probe questions (probe sets: see eidothea.probes.sets.BUILTIN)
     "scan-arxiv-topics": ("probes.topics", "a probe set: counts per window + most relevant papers"),
     "scan-arxiv-recent": ("probes.recent", "a probe set: every new paper, updated incrementally"),
@@ -32,6 +34,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "graph": ("graph", "build / report / export the linked literature graph (NetworkX)"),
     # publish
     "build-catalog": ("report.build_catalog", "ranked catalog and growth tables from a scan"),
+    "summarize": ("summarize.cli", "evidence card + verified model summary of each full text"),
     "build-landscape-tables": ("report.build_landscape_tables", "Markdown tables for a landscape document"),
     "build-bibliography": ("report.build_bibliography", "BibTeX + manifest for a list of arXiv ids"),
     "tex-to-unicode": ("report.tex_to_unicode_md", "TeX in Markdown to plain Unicode, for viewers without math"),

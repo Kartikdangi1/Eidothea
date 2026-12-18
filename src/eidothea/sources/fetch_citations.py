@@ -2,7 +2,7 @@
 
     eidothea fetch-citations data/sweeps/robotics/catalog.tsv.gz --out data/cites --primary cs.RO
 
-Unauthenticated access is rate limited and often answers 429; requests back off and the run is
+Set ``S2_API_KEY`` for a much higher rate limit; unauthenticated access often answers 429, and requests back off and the run is
 resumable (one ``chunk_NNNN.json`` per 500 ids). Output is ``<out>/citations.tsv``: arXiv id,
 citation count, influential citation count. Recent papers have few citations, so use the counts
 to rank papers that are at least a few months old, and say so when you do.
@@ -14,28 +14,24 @@ import argparse
 import csv
 import gzip
 import json
-import subprocess
+import os
 import sys
-import time
 from pathlib import Path
+
+from eidothea import http
 
 URL = "https://api.semanticscholar.org/graph/v1/paper/batch?fields=citationCount,influentialCitationCount"
 CHUNK = 500
 
 
 def post(ids: list[str]) -> list[dict | None]:
-    payload = json.dumps({"ids": [f"ARXIV:{i}" for i in ids]})
-    for attempt in range(1, 15):
-        p = subprocess.run(
-            ["curl", "-sS", "-m", "120", "-A", "eidothea/0.1 (literature mapping; set EIDOTHEA_CONTACT)", "-X", "POST", URL,
-             "-H", "Content-Type: application/json", "-d", payload, "-w", "\n__HTTP__%{http_code}"],
-            capture_output=True, text=True, timeout=140)
-        body, _, code = p.stdout.rpartition("\n__HTTP__")
-        if code.strip() == "200":
-            return json.loads(body)
-        wait = min(15.0 * attempt, 120.0)
-        print(f"  http {code.strip() or '0'}; waiting {wait:.0f}s (attempt {attempt})", flush=True)
-        time.sleep(wait)
+    payload = json.dumps({"ids": [f"ARXIV:{i}" for i in ids]}).encode()
+    headers = {"Content-Type": "application/json"}
+    if os.environ.get("S2_API_KEY"):
+        headers["x-api-key"] = os.environ["S2_API_KEY"]
+    resp = http.request(URL, method="POST", headers=headers, data=payload, attempts=14)
+    if resp.ok:
+        return json.loads(resp.body)
     raise RuntimeError("giving up")
 
 
@@ -68,7 +64,6 @@ def main() -> int:
         res = post(batch)
         fp.write_text(json.dumps([[i, r] for i, r in zip(batch, res, strict=True)]))
         print(f"chunk {n // CHUNK + 1}: {sum(1 for r in res if r)} found of {len(batch)}", flush=True)  # noqa: E501
-        time.sleep(3.0)
     with open(out / "citations.tsv", "w") as g:
         g.write("id\tcitations\tinfluential\n")
         for fp in sorted(out.glob("chunk_*.json")):

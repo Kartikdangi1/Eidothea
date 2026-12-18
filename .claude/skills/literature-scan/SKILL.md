@@ -23,10 +23,14 @@ Eidothea answers two kinds of question. Pick the route first.
 2. **Triage.** `eidothea build-catalog data/scans/<set>` writes `catalog.tsv` (every paper, scored),
    `tables.md` (growth per probe, top papers each) and `papers.jsonl.gz` (abstracts).
    `eidothea trend-counts` compares the first and last six months.
-3. **Read.** Take the top papers per probe from `tables.md` and read the abstracts, and the full
-   text for anything that goes on a shortlist. Label every claim:
-   `[F]` full text read, `[A]` abstract only, `[S]` computed from the scan, `[R]` checked in the
-   user's own code or data. An abstract-only claim is never written as a finding.
+3. **Read.** Get the full text and summaries of the shortlist, not just abstracts:
+   `eidothea fetch-fulltext --scan <scan>` then `eidothea summarize` (evidence cards; with
+   `EIDOTHEA_LLM_URL`/`EIDOTHEA_LLM_MODEL` also verified model summaries), and
+   `build-catalog <scan> --summaries data/summaries`. Label every claim:
+   `[V]` from a verified summary (quote and numbers checked against the full text), `[F]` full text
+   read, `[A]` abstract only, `[S]` computed from the scan, `[R]` checked in the user's own code or
+   data. An abstract-only claim is never written as a finding, and a `[V]` claim that drives a
+   decision still gets its paper read.
 4. **Map.** For each shortlisted idea, answer: what is the mechanism, what does the paper actually
    measure (against which baseline), where would it apply in the user's project, and what experiment
    would falsify it there. Ask the user where that write-up should live.

@@ -10,7 +10,7 @@ rank what to read, and link it all into one graph of papers, topics and citation
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-[Quick start](#quick-start) · [Fields](#fields) · [Workflows](#workflows) · [The graph](#the-graph) · [Commands](#commands) · [Add a field](#add-a-field)
+[Quick start](#quick-start) · [Fields](#fields) · [Workflows](#workflows) · [Full text & summaries](#full-text-and-summaries) · [The graph](#the-graph) · [Commands](#commands) · [Add a field](#add-a-field)
 
 </div>
 
@@ -98,6 +98,61 @@ eidothea trend-counts  data/scans/robot_learning     # which trends grew, first 
 - **For a bigger corpus per question** (thousands of papers, relevance-capped):
   `eidothea harvest-arxiv-queries --set uq_whitebox --out data/harvest/uq`, then `analyze-sweep`.
 
+## Full text and summaries
+
+Abstracts are not enough to decide on. Eidothea fetches each paper's **full text** and summarises it
+**without an agent**: a fixed pipeline where every claim is checked against the paper.
+
+```bash
+eidothea fetch-fulltext --scan data/scans/neuro        # or --catalog catalog.tsv.gz, --ids ...
+eidothea summarize                                     # evidence cards: no model, thousands per minute
+EIDOTHEA_LLM_URL=http://localhost:8000/v1 EIDOTHEA_LLM_MODEL=<model> eidothea summarize --workers 32
+eidothea build-catalog data/scans/neuro --summaries data/summaries
+```
+
+**Full text, best source first.** Local bulk downloads (`--local`), the S2ORC dataset (`--s2orc`),
+arXiv's HTML version (built from the authors' LaTeX, so no OCR is needed), arXiv LaTeX source
+(through `pandoc`), PubMed Central XML, CORE, and open-access PDFs found by Unpaywall and Semantic
+Scholar. Papers are fetched in parallel while every host is paced on its own, results are cached, and
+reruns only fetch new papers. `eidothea fetch-fulltext --list-sources` shows what each source needs.
+
+**Summaries you can check.**
+
+- The **evidence card** quotes the paper's own sentences (contributions, method, results with
+  numbers, limitations, captions) with their sections. No model, so nothing can be invented.
+- The **model summary** sends the whole paper to a local model once, with fixed questions; every
+  answer must quote the paper. Any OpenAI-compatible server works: [vLLM](https://github.com/vllm-project/vllm)
+  on a GPU batches many papers at once, [Ollama](https://ollama.com) runs on a laptop.
+- The **verifier** then matches every quote against the full text and checks every number in a claim.
+  Each paper is marked `verified`, `partly verified` or `unverified`, and each failed claim says why.
+
+<details>
+<summary><b>Speed and what to install</b></summary>
+
+| Step | 2,000 papers | Notes |
+|---|---|---|
+| Fetch from arXiv | about 1.7 h, once | arXiv allows one request every 3 s; other hosts run in parallel |
+| Fetch from local bulk data or S2ORC | minutes | no per-paper requests |
+| Evidence cards | under a minute | pure Python |
+| Model summaries, one server GPU (vLLM, 7–8B model) | roughly 30–60 min | many papers per batch (`--workers`) |
+| Model summaries, laptop (Ollama) | roughly a day | one paper at a time |
+| Verification | seconds | text matching |
+
+The model timings are estimates for papers of about 10,000 words; measure on your own hardware.
+
+Optional: `pandoc` (LaTeX source), and a PDF converter for papers without HTML or XML:
+a [GROBID](https://github.com/kermitt2/grobid) server (`EIDOTHEA_GROBID_URL`),
+[Docling](https://github.com/docling-project/docling), or PyMuPDF (`pip install "eidothea[pdf]"`).
+Keys that unlock more sources: `S2_API_KEY` (S2ORC and faster citations), `CORE_API_KEY`, and an
+email in `EIDOTHEA_CONTACT` (Unpaywall).
+
+</details>
+
+> [!NOTE]
+> Verification catches invented quotes and numbers, not a claim that misreads a passage it quotes
+> correctly. A verified summary tells you which papers to read and where; for decisions that matter,
+> read them.
+
 ## The graph
 
 ```bash
@@ -161,6 +216,8 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | | `crossref-scan` | journal articles from Crossref |
 | | `fetch-citations` | citation counts (Semantic Scholar) |
 | | `fetch-references` | citation edges: who cites whom (Semantic Scholar) |
+| | `fetch-fulltext` | full text of each paper: local files, S2ORC, arXiv, PMC, open-access PDFs |
+| | `fetch-s2orc` | download the S2ORC full-text dataset (needs `S2_API_KEY`) |
 | Probe | `scan-arxiv-topics` | a probe set: counts per window + most relevant papers |
 | | `scan-arxiv-recent` | a probe set: every new paper, updated incrementally |
 | | `scan-arxiv-monthly` | one query, month by month, full records |
@@ -171,6 +228,7 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | | `robot-map` | papers by robot subsystem |
 | | `actuator-map` | papers by actuator technology |
 | Link | `graph` | build / report / export the linked literature graph |
+| Summarise | `summarize` | evidence card + verified model summary of each full text |
 | Publish | `build-catalog` | ranked catalog and growth tables from a scan |
 | | `build-landscape-tables` | Markdown tables for a landscape document |
 | | `build-bibliography` | BibTeX + manifest for a list of arXiv ids |
@@ -189,8 +247,10 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | `eidothea.taxonomy` | field taxonomies as `(id, group, label, regex)` rows |
 | `eidothea.analysis` | tag, count and rank a harvest; body, robot and actuator maps; trends |
 | `eidothea.graph` | the linked graph and its analytics |
+| `eidothea.fulltext` | full-text sources and parsers (arXiv HTML, JATS, TEI, S2ORC, LaTeX, PDF) |
+| `eidothea.summarize` | evidence cards, model summaries and their verification |
 | `eidothea.report` | catalogs, Markdown tables, BibTeX |
-| `eidothea.arxiv` | the shared, rate-limited arXiv client |
+| `eidothea.arxiv`, `eidothea.http` | the arXiv client, and polite HTTP with one pace per host |
 
 </details>
 
@@ -215,8 +275,8 @@ also works as a dotted path (`--set mypkg.my_probes`). Contributions of new fiel
 - **Polite by design.** At least 3 s between arXiv requests, no parallel requests to one host, and
   every run resumes where it stopped. If arXiv answers 406 or 429 repeatedly, stop and retry later.
 - **Citation edges** cover references that have an arXiv id; the rest are counted and skipped.
-- **Tests** run offline and cover the graph, taxonomies, probe sets, catalog and CLI. Harvesters
-  and probe engines talk to live APIs.
+- **Tests** run offline and cover the graph, taxonomies, probe sets, catalog, full-text parsers,
+  summaries (against a fake model server) and CLI. Harvesters and fetchers talk to live APIs.
 
 ### Data and terms of use
 

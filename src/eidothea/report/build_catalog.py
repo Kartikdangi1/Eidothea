@@ -9,7 +9,7 @@ Reads a scan directory (``eidothea.scans``) and writes, next to it or under ``--
 * ``papers.jsonl.gz``: the same papers with abstracts, so the catalog can be rebuilt or re-scored offline;
 * ``tables.md``: per probe, matches per window and growth from the first window to the last, then the
   top papers of each probe (by citation count when ``--citations`` gives a ``fetch-citations`` file,
-  else by score).
+  else by score), with each paper's summary status when ``--summaries`` points at a ``summarize`` run.
 
 The score is a reading-priority aid, not a quality judgement: the set's ``THEMES`` (weighted regexes
 over title and abstract), plus 2 for a code link and up to 3 for being found by several probes. A low
@@ -63,6 +63,18 @@ def load_citations(path: str | None) -> dict[str, int]:
         return {r["id"]: int(r.get("citations") or 0) for r in csv.DictReader(f, delimiter="\t")}
 
 
+def load_summary_status(directory: str | None) -> dict[str, str]:
+    """``{paper id: status}`` from a summarize run's ``index.jsonl`` (the latest line per paper wins)."""
+    if not directory or not (Path(directory) / "index.jsonl").exists():
+        return {}
+    out = {}
+    for line in (Path(directory) / "index.jsonl").read_text().splitlines():
+        if line.strip():
+            r = json.loads(line)
+            out[r["id"]] = r["status"]
+    return out
+
+
 def tables(title: str, probe_set, counts: dict, papers: dict[str, dict], top: int) -> str:
     lines = [f"# {title}", "", "Counts are keyword matches on arXiv; scores are reading priority, not quality.", ""]
     for label, names in sets.groups(probe_set).items():
@@ -82,7 +94,8 @@ def tables(title: str, probe_set, counts: dict, papers: dict[str, dict], top: in
                           key=lambda p: (-p.get("citations", 0), -p["score"], p["id"]))
             lines += [f"### `{k}`", ""]
             lines += [f"- [{p['id']}](https://arxiv.org/abs/{p['id']}) ({p['created']}, score {p['score']}"
-                      + (f", {p['citations']} cites" if "citations" in p else "") + "): "
+                      + (f", {p['citations']} cites" if "citations" in p else "")
+                      + (f", summary {p['summary']}" if p.get("summary") else "") + "): "
                       f"{p['title']}" for p in best[:top]]
             lines.append("")
     return "\n".join(lines)
@@ -96,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default=None, help="output directory (default: the scan directory)")
     ap.add_argument("--top", type=int, default=8, help="papers listed per probe in tables.md")
     ap.add_argument("--citations", default=None, help="citations.tsv from fetch-citations, to rank by citations")
+    ap.add_argument("--summaries", default=None, help="directory from summarize: adds each paper's summary status")
     args = ap.parse_args(argv)
     meta, counts, papers = scans.load(args.scan_dir)
     name = args.set or meta.get("set")
@@ -105,17 +119,21 @@ def main(argv: list[str] | None = None) -> int:
     probes = [k for k in probe_set.PROBES if any(k in p["probes"] for p in papers.values())]
     counts = {k: v for k, v in counts.items() if k in probes} or window_counts(papers, probes)
     cites = load_citations(args.citations)
+    status = load_summary_status(args.summaries)
     for p in papers.values():
         p["score"], p["themes"] = score(p, sets.themes(probe_set))
         if cites:
             p["citations"] = cites.get(p["id"], 0)
+        if status:
+            p["summary"] = status.get(p["id"], "")
         p["group"] = ",".join(sorted({sets.group_of(probe_set, k) for k in p["probes"]} - {""}))
     ranked = sorted(papers.values(), key=lambda p: (-p["score"], p["id"]))
     out = Path(args.out or args.scan_dir)
     out.mkdir(parents=True, exist_ok=True)
-    tsv = ["arxiv_id\tdate\tgroup\tscore\tthemes\tcode\tprobes\ttitle"]
+    tsv = ["arxiv_id\tdate\tgroup\tscore\tthemes\tcode\tprobes\ttitle" + ("\tsummary" if status else "")]
     tsv += [f"{p['id']}\t{p['created']}\t{p['group']}\t{p['score']}\t{','.join(p['themes'])}\t"
             f"{'y' if p.get('code') else ''}\t{','.join(p['probes'])}\t{p['title'].replace(chr(9), ' ')}"
+            + (f"\t{p.get('summary', '')}" if status else "")
             for p in ranked]
     (out / "catalog.tsv").write_text("\n".join(tsv) + "\n")
     with gzip.open(out / "papers.jsonl.gz", "wt") as f:

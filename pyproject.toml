@@ -30,6 +30,8 @@ Changelog = "https://github.com/Kartikdangi1/eidothea/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+pdf = ["pymupdf>=1.24"]          # PDF text for papers without HTML or XML
+docling = ["docling>=2"]         # layout-aware PDF conversion (heavier, better tables)
 
 [project.scripts]
 eidothea = "eidothea.cli:main"
