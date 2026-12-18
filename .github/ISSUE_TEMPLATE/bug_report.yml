@@ -1,0 +1,23 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command you ran, what you expected and what happened instead (with the error output).
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest input that shows it, if possible without network access.
+  - type: input
+    id: version
+    attributes:
+      label: Version and environment
+      placeholder: "eidothea --version, Python version, OS"
+    validations:
+      required: true
