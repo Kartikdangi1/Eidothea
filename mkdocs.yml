@@ -4,6 +4,8 @@ repo_url: https://github.com/Kartikdangi1/eidothea
 edit_uri: ""
 theme:
   name: material
+  logo: assets/logo-dark.svg
+  favicon: assets/logo.svg
   features: [navigation.sections, navigation.top, content.code.copy, search.suggest]
   palette:
     - scheme: default
@@ -33,6 +35,7 @@ plugins:
             members_order: source
 markdown_extensions:
   - admonition
+  - attr_list
   - tables
   - pymdownx.superfences
   - toc:

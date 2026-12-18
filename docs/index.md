@@ -1,5 +1,7 @@
 # Eidothea
 
+![Eidothea logo](assets/logo.svg){ width="120" }
+
 Eidothea finds the papers of a research field, from many sources at once, into one paper store; measures
 how complete that store is; and turns it into ranked reading lists, full texts, quote-checked summaries
 and answers.
