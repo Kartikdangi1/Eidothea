@@ -10,6 +10,9 @@ fields) as scene representations for robots.
 Humanoid robots have their own set (``humanoid``).
 """
 
+# Proceedings and journals ``eidothea build robot_learning`` scans completely (``eidothea venues list``).
+VENUES = ("corl-2024", "corl-2023", "rss-2024", "rss-2023", "icra-2025")
+
 PROBES: dict[str, str] = {
     "flow_matching_diffusion_policies_manipulation": '((abs:"flow matching" OR abs:"diffusion policy" OR abs:"rectified flow") AND (abs:"robot" OR abs:"manipulation" OR abs:"robotic") AND (abs:"policy" OR abs:"imitation learning" OR abs:"reinforcement learning"))',
     "action_chunking_qchunking_long_horizon_rl": '((abs:"action chunking" OR abs:"Q-chunking" OR abs:"action chunk") AND (abs:"reinforcement learning" OR abs:"long-horizon" OR abs:"sparse reward"))',

@@ -18,7 +18,7 @@ Regexes are lowercase ASCII, as ``tests/test_taxonomy.py`` enforces.
 
 from __future__ import annotations
 
-import re
+from eidothea.taxonomy.base import tagger
 
 SUBFIELDS: list[tuple[str, str, str, str]] = [
     # --- A. Gravitational-wave interferometry & optical simulation
@@ -122,14 +122,4 @@ SUBFIELDS: list[tuple[str, str, str, str]] = [
      r"physics[- ]informed neural|emulator"),
 ]
 
-_COMPILED = [(i, g, lab, re.compile(rx)) for i, g, lab, rx in SUBFIELDS]
-
-
-def tag(title: str, abstract: str) -> list[str]:
-    text = f"{title} {abstract}".lower()
-    return [i for i, _g, _l, rx in _COMPILED if rx.search(text)]
-
-
-def tag_title(title: str) -> set[str]:
-    """Subfields whose regex matches the title alone (a stronger signal than the abstract)."""
-    return {i for i, _g, _l, rx in _COMPILED if rx.search(title.lower())}
+tag, tag_title = tagger(SUBFIELDS)

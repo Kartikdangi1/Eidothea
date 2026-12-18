@@ -14,11 +14,10 @@ import argparse
 import csv
 import gzip
 import json
-import os
 import sys
 from pathlib import Path
 
-from eidothea import http
+from eidothea import config, http
 
 URL = "https://api.semanticscholar.org/graph/v1/paper/batch?fields=citationCount,influentialCitationCount"
 CHUNK = 500
@@ -27,11 +26,10 @@ CHUNK = 500
 def post(ids: list[str]) -> list[dict | None]:
     payload = json.dumps({"ids": [f"ARXIV:{i}" for i in ids]}).encode()
     headers = {"Content-Type": "application/json"}
-    if os.environ.get("S2_API_KEY"):
-        headers["x-api-key"] = os.environ["S2_API_KEY"]
+    headers.update(config.s2_headers())
     resp = http.request(URL, method="POST", headers=headers, data=payload, attempts=14)
     if resp.ok:
-        return json.loads(resp.body)
+        return resp.json()
     raise RuntimeError("giving up")
 
 

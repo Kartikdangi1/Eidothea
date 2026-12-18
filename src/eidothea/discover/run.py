@@ -164,6 +164,43 @@ def format_health(health: dict, state: str) -> str:
     return "\n".join(lines)
 
 
+def discover(store: Store, *, set_name: str | None = None, query: str | None = None, name: str = "query",
+             only: list[str] | None = None, sources: list[str] | None = None, start: str | None = None,
+             end: str | None = None, per_query: int = 200, progress: str | None = None,
+             run: str | None = None) -> dict:
+    """Run a probe set (or one query) on the sources in parallel into ``store``; returns the run's health.
+
+    ``start``/``end`` are months (``YYYY-MM``; default: the last 24 months). ``sources`` defaults to
+    every source marked default (``eidothea.discover.sources.ALL``).
+    """
+    if not set_name and not query:
+        raise ValueError("pass set_name or query")
+    end = end or dates.this_month()
+    start = start or dates.shift(end, -23)
+    if query:
+        set_name, probes = name, {name: query}
+    else:
+        probes = sets.select(sets.load(set_name), only)
+    run = run or time.strftime("%Y%m%d-%H%M%S")
+    tagger = Tagger()
+    prog = Progress(progress, run)
+    srcs = make(sources)
+    print(f"run {run}: {len(probes)} probes x {len(srcs)} sources ({', '.join(s.name for s in srcs)}), "
+          f"{start} to {end}", file=sys.stderr, flush=True)
+    with ThreadPoolExecutor(max_workers=len(srcs)) as pool:
+        futures = {s.name: pool.submit(run_source, s, probes, set_name=set_name, start=start, end=end,
+                                       limit=per_query, store=store, tagger=tagger, run=run, progress=prog)
+                   for s in srcs}
+        health = {n: f.result() for n, f in futures.items()}
+    state = overall(health)
+    prog.finish(health=health, run_status=state, store=store.stats())
+    result = {"run": run, "set": set_name, "from": start, "to": end, "run_status": state, "health": health}
+    runs = data_dir() / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    (runs / f"{run}.json").write_text(json.dumps(result, indent=1))
+    return {**result, "store": store.stats(), "store_path": str(store.path)}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="eidothea discover", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -182,33 +219,12 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if not args.set and not args.query:
         ap.error("pass --set or --query")
-    end = args.end or dates.this_month()
-    start = args.start or dates.shift(end, -23)
-    if args.query:
-        set_name, probes = args.name, {args.name: args.query}
-    else:
-        set_name, probes = args.set, sets.select(sets.load(args.set), args.only)
-    run = args.run or time.strftime("%Y%m%d-%H%M%S")
-    store = Store(args.store)
-    tagger = Tagger()
-    progress = Progress(args.progress, run)
-    srcs = make(args.sources)
-    print(f"run {run}: {len(probes)} probes x {len(srcs)} sources ({', '.join(s.name for s in srcs)}), "
-          f"{start} to {end}", flush=True)
-    with ThreadPoolExecutor(max_workers=len(srcs)) as pool:
-        futures = {s.name: pool.submit(run_source, s, probes, set_name=set_name, start=start, end=end,
-                                       limit=args.per_query, store=store, tagger=tagger, run=run, progress=progress)
-                   for s in srcs}
-        health = {name: f.result() for name, f in futures.items()}
-    state = overall(health)
-    progress.finish(health=health, run_status=state, store=store.stats())
-    runs = data_dir() / "runs"
-    runs.mkdir(parents=True, exist_ok=True)
-    (runs / f"{run}.json").write_text(json.dumps({"run": run, "set": set_name, "from": start, "to": end,
-                                                   "run_status": state, "health": health}, indent=1))
-    print(format_health(health, state))
-    print(f"store {store.path}: {store.stats()['papers']} papers")
-    return 0 if state != "FAIL" else 1
+    result = discover(Store(args.store), set_name=args.set, query=args.query, name=args.name, only=args.only,
+                      sources=args.sources, start=args.start, end=args.end, per_query=args.per_query,
+                      progress=args.progress, run=args.run)
+    print(format_health(result["health"], result["run_status"]))
+    print(f"store {result['store_path']}: {result['store']['papers']} papers")
+    return 0 if result["run_status"] != "FAIL" else 1
 
 
 if __name__ == "__main__":

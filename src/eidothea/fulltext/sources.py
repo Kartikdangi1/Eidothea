@@ -22,7 +22,6 @@ from __future__ import annotations
 import gzip
 import io
 import json
-import os
 import re
 import shutil
 import urllib.parse
@@ -30,7 +29,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from eidothea import http
+from eidothea import config, http
 from eidothea.fulltext import parsers, pdf
 from eidothea.fulltext.document import Document, from_markdown, safe_name
 
@@ -254,7 +253,7 @@ class PmcSource(Source):
                         "&resultType=lite", attempts=3, quiet=True)
         if not resp.ok:
             return None
-        hits = json.loads(resp.body).get("resultList", {}).get("result", [])
+        hits = resp.json().get("resultList", {}).get("result", [])
         pmcid = next((h.get("pmcid") for h in hits if h.get("pmcid")), "")
         if not pmcid:
             return None
@@ -271,7 +270,7 @@ class CoreSource(Source):
     name, needs = "core", "CORE_API_KEY (free from core.ac.uk)"
 
     def available(self) -> tuple[bool, str]:
-        return (True, "") if os.environ.get("CORE_API_KEY") else (False, "CORE_API_KEY not set")
+        return (True, "") if config.has("CORE_API_KEY") else (False, "CORE_API_KEY not set")
 
     def fetch(self, paper: Paper) -> Document | None:
         if paper.doi_or_id:
@@ -281,10 +280,10 @@ class CoreSource(Source):
         else:
             return None
         resp = http.get(f"https://api.core.ac.uk/v3/search/works?q={urllib.parse.quote(q)}&limit=1",
-                        headers={"Authorization": f"Bearer {os.environ['CORE_API_KEY']}"}, attempts=3, quiet=True)
+                        headers={"Authorization": f"Bearer {config.get('CORE_API_KEY')}"}, attempts=3, quiet=True)
         if not resp.ok:
             return None
-        results = json.loads(resp.body).get("results") or []
+        results = resp.json().get("results") or []
         text = (results[0].get("fullText") or "") if results else ""
         if len(text) < 2000:
             return None
@@ -305,7 +304,7 @@ class UnpaywallSource(Source):
     name, needs = "unpaywall", "EIDOTHEA_CONTACT with an email address, and a PDF converter"
 
     def available(self) -> tuple[bool, str]:
-        if "@" not in os.environ.get("EIDOTHEA_CONTACT", ""):
+        if not config.contact_email():
             return False, "EIDOTHEA_CONTACT has no email address"
         return _pdf_ready()
 
@@ -313,12 +312,12 @@ class UnpaywallSource(Source):
         return bool(paper.doi_or_id) and not paper.arxiv
 
     def fetch(self, paper: Paper) -> Document | None:
-        email = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", os.environ["EIDOTHEA_CONTACT"]).group(0)
+        email = config.contact_email()
         resp = http.get(f"https://api.unpaywall.org/v2/{urllib.parse.quote(paper.doi_or_id)}?email={email}",
                         attempts=3, quiet=True)
         if not resp.ok:
             return None
-        rec = json.loads(resp.body)
+        rec = resp.json()
         for loc in [rec.get("best_oa_location") or {}, *(rec.get("oa_locations") or [])]:
             if loc.get("url_for_pdf"):
                 doc = _pdf_from(loc["url_for_pdf"], paper, self.name)
@@ -337,12 +336,12 @@ class SemanticScholarPdfSource(Source):
         ref = f"arXiv:{paper.arxiv}" if paper.arxiv else f"DOI:{paper.doi_or_id}" if paper.doi_or_id else ""
         if not ref:
             return None
-        headers = {"x-api-key": os.environ["S2_API_KEY"]} if os.environ.get("S2_API_KEY") else {}
+        headers = config.s2_headers()
         resp = http.get(f"https://api.semanticscholar.org/graph/v1/paper/{ref}?fields=openAccessPdf",
                         headers=headers, attempts=3, quiet=True)
         if not resp.ok:
             return None
-        url = ((json.loads(resp.body).get("openAccessPdf") or {}).get("url") or "")
+        url = ((resp.json().get("openAccessPdf") or {}).get("url") or "")
         if not url or "arxiv.org" in url:   # arXiv PDFs are arxiv-pdf's job
             return None
         return _pdf_from(url, paper, self.name)

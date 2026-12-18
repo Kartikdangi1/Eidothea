@@ -25,36 +25,27 @@ import calendar
 import gzip
 import json
 import re
-import subprocess
 import sys
-import time
 from pathlib import Path
 
-from eidothea import dates
+from eidothea import dates, http
 
 BASE = "https://api.biorxiv.org/details/biorxiv"
 CODE_RE = re.compile(r"https?://(?:www\.)?(?:github|gitlab|huggingface)\.(?:com|io|co)/[^\s)\]}>,\"']+",
                      re.I)
-_last = [0.0]
 
 
 def get(url: str, gap: float) -> dict:
-    for attempt in range(1, 12):
-        wait = gap - (time.monotonic() - _last[0])
-        if wait > 0:
-            time.sleep(wait)
-        _last[0] = time.monotonic()
-        p = subprocess.run(["curl", "-sS", "-L", "--max-time", "90", "-A", "eidothea/0.1 (literature mapping; set EIDOTHEA_CONTACT)",
-                            "-w", "\n__HTTP__%{http_code}", url], capture_output=True, timeout=110)
-        body, _, code = p.stdout.rpartition(b"\n__HTTP__")
-        if code.strip() == b"200":
+    """One page, paced per host (``eidothea.http``) at ``gap`` seconds, with retries."""
+    for attempt in range(1, 4):
+        resp = http.request(url, gap=gap, attempts=11, timeout=90)
+        if resp.ok:
             try:
-                return json.loads(body)
-            except json.JSONDecodeError:
-                pass
-        pause = min(10.0 * attempt, 120.0)
-        print(f"  http {code.strip().decode() or '0'}; waiting {pause:.0f}s (attempt {attempt})", flush=True)
-        time.sleep(pause)
+                return resp.json()
+            except json.JSONDecodeError:   # the API sometimes cuts a page short; ask again
+                print(f"  truncated page; retrying ({attempt}/3)", flush=True)
+                continue
+        raise http.HttpError(resp.status, url)
     raise RuntimeError("giving up: " + url)
 
 

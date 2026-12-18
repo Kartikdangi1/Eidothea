@@ -19,46 +19,23 @@ import argparse
 import gzip
 import json
 import re
-import subprocess
 import sys
-import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from eidothea import dates
+from eidothea import dates, http
 
 BASE = "https://oaipmh.arxiv.org/oai"
 NS = {"o": "http://www.openarchives.org/OAI/2.0/", "a": "http://arxiv.org/OAI/arXiv/"}
 CODE_RE = re.compile(r"https?://(?:www\.)?(?:github|gitlab|huggingface)\.(?:com|io|co)/[^\s)\]}>,\"']+",
                      re.I)
-MIN_INTERVAL = 3.0
 
 
 def fetch(url: str, retries: int = 8) -> bytes:
-    """GET with curl; honour 503 Retry-After and back off on any failure."""
-    for attempt in range(1, retries + 1):
-        proc = subprocess.run(
-            ["curl", "-sS", "-L", "--max-time", "180", "-A", "eidothea/0.1 (literature mapping; set EIDOTHEA_CONTACT)",
-             "-D", "-", "-w", "\n__HTTP__%{http_code}", url],
-            capture_output=True, timeout=200)
-        out = proc.stdout
-        head, _, rest = out.partition(b"\r\n\r\n")
-        # follow-redirect chains leave several header blocks; the body is after the last
-        while rest.startswith(b"HTTP/"):
-            head, _, rest = rest.partition(b"\r\n\r\n")
-        body, _, raw_code = rest.rpartition(b"\n__HTTP__")
-        code = raw_code.strip().decode() or "0"
-        if code == "200":
-            return body
-        wait = 15.0 * attempt
-        m = re.search(rb"(?i)retry-after:\s*(\d+)", head)
-        if m:
-            wait = max(wait, float(m.group(1)) + 1)
-        print(f"  http {code} (attempt {attempt}/{retries}); waiting {wait:.0f}s", flush=True)
-        time.sleep(wait)
-    raise RuntimeError(f"giving up on {url[:120]}")
+    """GET through ``eidothea.http`` (one connection, 3 s apart, Retry-After honoured)."""
+    return http.request(url, timeout=180, attempts=retries).raise_for_status().body
 
 
 def text(el: ET.Element | None) -> str:
@@ -145,7 +122,6 @@ def main() -> int:
             if args.until:
                 q["until"] = args.until
             url = f"{BASE}?{urllib.parse.urlencode(q, safe=':')}"
-        started = time.monotonic()
         records, token, total = parse_page(fetch(url))
         state["page"] += 1
         (out / "pages" / f"page_{state['page']:05d}.jsonl").write_text(
@@ -156,7 +132,6 @@ def main() -> int:
               f"last created {records[-1]['created'] if records else '-'}", flush=True)
         if state["done"]:
             break
-        time.sleep(max(0.0, MIN_INTERVAL - (time.monotonic() - started)))
     merge(out)
     return 0
 

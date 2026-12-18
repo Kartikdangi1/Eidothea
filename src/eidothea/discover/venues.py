@@ -33,6 +33,7 @@ from pathlib import Path
 from eidothea import http, pagemeta
 from eidothea.discover.run import Progress, Tagger, store_record
 from eidothea.paths import data_dir
+from eidothea.registry import Registry
 from eidothea.store import Store
 
 BUILTIN = Path(__file__).with_name("venues.json")
@@ -48,15 +49,15 @@ KNOWN = [  # host pattern -> (platform, how its paper links look)
 ]
 
 
+REGISTRY = Registry(BUILTIN, "venues.json", "venue")
+
+
 def user_registry() -> Path:
-    return data_dir() / "venues.json"
+    return REGISTRY.user_path
 
 
 def registry() -> dict[str, dict]:
-    entries = json.loads(BUILTIN.read_text())
-    if user_registry().exists():
-        entries += json.loads(user_registry().read_text())
-    return {e["name"]: e for e in entries}
+    return REGISTRY.entries()
 
 
 class _Links(HTMLParser):
@@ -289,40 +290,29 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(s, indent=1))
                 print("no paper-link pattern found: pass --links", file=sys.stderr)
                 return 1
-        entries = json.loads(user_registry().read_text()) if user_registry().exists() else []
-        entries = [x for x in entries if x["name"] != args.name]
-        entries.append({"name": args.name, "url": args.url, "links": links, "venue": args.venue or args.name,
-                        "year": args.year})
-        user_registry().parent.mkdir(parents=True, exist_ok=True)
-        user_registry().write_text(json.dumps(entries, indent=1))
+        REGISTRY.add({"name": args.name, "url": args.url, "links": links, "venue": args.venue or args.name,
+                      "year": args.year})
         print(f"added {args.name}: {links}")
     elif args.cmd == "add-openalex":
         from eidothea.discover.sources import openalex_params
         q = urllib.parse.urlencode({**{k: v for k, v in openalex_params().items() if k != "select"},
                                     "search": args.search, "per-page": 5,
                                     "select": "id,display_name,works_count,type"})
-        hits = json.loads(http.get(f"https://api.openalex.org/sources?{q}").body).get("results") or []
+        hits = http.get(f"https://api.openalex.org/sources?{q}").json().get("results") or []
         if not hits:
             print(f"no OpenAlex venue matches {args.search!r}", file=sys.stderr)
             return 1
         for h in hits:
             print(f"  {h['id'].rsplit('/', 1)[-1]}  {h['works_count']:>7} works  {h['type']:<11} {h['display_name']}")
         best = hits[0]
-        entries = json.loads(user_registry().read_text()) if user_registry().exists() else []
-        entries = [x for x in entries if x["name"] != args.name]
-        entries.append({"name": args.name, "venue": best["display_name"], "year": args.year, "platform": "openalex",
-                        "openalex_source": best["id"].rsplit("/", 1)[-1]})
-        user_registry().parent.mkdir(parents=True, exist_ok=True)
-        user_registry().write_text(json.dumps(entries, indent=1))
+        REGISTRY.add({"name": args.name, "venue": best["display_name"], "year": args.year, "platform": "openalex",
+                      "openalex_source": best["id"].rsplit("/", 1)[-1]})
         print(f"added {args.name}: {best['display_name']} ({args.year or 'all years'}); "
               "pick another id from the list by editing venues.json if the first is wrong")
     elif args.cmd == "remove":
-        entries = json.loads(user_registry().read_text()) if user_registry().exists() else []
-        kept = [x for x in entries if x["name"] != args.name]
-        if len(kept) == len(entries):
+        if not REGISTRY.remove(args.name):
             print(f"{args.name} is not in {user_registry()} (built-in venues cannot be removed)", file=sys.stderr)
             return 1
-        user_registry().write_text(json.dumps(kept, indent=1))
     elif args.cmd == "candidates":
         for c in candidates(Store(args.store), args.limit):
             print(f"  {c['papers']:4d}  {c['venue']}  (e.g. {c['example_doi']})")

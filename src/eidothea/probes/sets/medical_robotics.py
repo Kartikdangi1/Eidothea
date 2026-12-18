@@ -13,6 +13,9 @@ registration, and medical foundation models. Venues worth scanning alongside: ``
 
 _ROBOT = '(abs:robot* OR abs:"robot-assisted" OR abs:manipulator*)'
 
+# Proceedings and journals ``eidothea build medical_robotics`` scans completely (``eidothea venues list``).
+VENUES = ("miccai-2025", "miccai-2024", "tmrb-2025", "ijcars-2025", "media-2025")
+
 PROBES: dict[str, str] = {
     # surgical robots
     "surgical_robot_autonomy": '((abs:"surgical robot*" OR abs:"robotic surgery" OR abs:"robot-assisted surgery" OR abs:"robotic surgical") AND (abs:autonom* OR abs:"shared control" OR abs:automat* OR abs:"task automation"))',

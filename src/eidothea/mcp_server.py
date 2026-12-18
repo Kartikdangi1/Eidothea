@@ -29,7 +29,7 @@ import sys
 import time
 from pathlib import Path
 
-from eidothea import __version__, taxonomy
+from eidothea import __version__, config, taxonomy
 from eidothea.fulltext.document import Document, path_for
 from eidothea.paths import data_dir
 from eidothea.probes import sets
@@ -49,7 +49,9 @@ coverage, fetches full texts and writes summaries whose every claim is checked a
 
 How to work:
 1. overview() first: store size, which sources and keys are on, recent jobs.
-2. Find papers: discover(set=...) runs a probe set across arXiv, OpenAlex, Semantic Scholar and Europe PMC;
+2. Find papers: build(set=...) does a whole field in one job (discover, snowball, venues, feeds, catalog).
+   Or stage by stage: discover(set=...) runs a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC,
+   OpenReview and preprint servers; feeds_scan() reads today's papers before the indexes have them;
    snowball(set=...) follows citations of the set's top papers (this finds what keywords miss);
    scan_venues([...]) reads whole proceedings. These are background jobs: call job_status(job_id) every
    minute or so, not in a tight loop.
@@ -63,7 +65,7 @@ How to work:
 
 _SERVER_STARTED = time.time()
 _JOBS: dict[str, subprocess.Popen] = {}
-_LONG = {"discover", "snowball", "venues", "fetch-fulltext", "summarize", "recall", "ingest"}
+_LONG = {"build", "discover", "snowball", "venues", "feeds", "fetch-fulltext", "summarize", "recall", "ingest"}
 
 
 def quiet(fn):
@@ -197,8 +199,7 @@ def build() -> FastMCP:
                                   for n, cls in dsrc.ALL.items()},
             "fulltext_sources": {s.name: s.available()[0] for s in default_chain([], None)},
             "model_summaries": llm.available()[0],
-            "keys_set": [k for k in ("S2_API_KEY", "OPENALEX_API_KEY", "CORE_API_KEY", "SERPAPI_KEY",
-                                     "EIDOTHEA_LLM_URL", "EIDOTHEA_CONTACT") if os.environ.get(k)],
+            "settings_set": [c["name"] for c in config.status() if c["set"]],
             "venues": len(registry()), "recall_sets": recall_sets,
             "recent_jobs": [p.stem for p in sorted(jobs_dir().glob("*.json"), reverse=True)
                             if not p.name.endswith(".progress.json")][:5],
@@ -440,6 +441,25 @@ def build() -> FastMCP:
         r["misses"] = r["misses"][:15]
         r["by_year"] = dict(list(r["by_year"].items())[:12])
         return r
+
+    @mcp.tool
+    @quiet
+    def build(set: str, start: str = "", fulltext: int = 0, summarize: bool = False,
+              skip: list[str] | None = None) -> dict:
+        """Background job: a whole field in one go (discover, snowball, venues, feeds, ranked catalog; full
+        texts of the `fulltext` most cited and summaries on request). `start` is YYYY-MM; `skip` leaves stages
+        out (discover, snowball, venues, feeds, catalog). Poll job_status; the log ends with a stage table."""
+        args = [set] + (["--from", start] if start else []) + (["--fulltext", str(fulltext)] if fulltext else [])
+        args += (["--summarize"] if summarize else []) + (["--skip", *skip] if skip else [])
+        return start_job("build", args)
+
+    @mcp.tool
+    @quiet
+    def doctor() -> dict:
+        """What is configured: every setting (set or not; secret values never shown) and what it unlocks,
+        sources and what they need, model tier, MCP, store."""
+        from eidothea.pipeline import doctor as run
+        return run()
 
     @mcp.tool
     @quiet

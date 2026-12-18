@@ -3,7 +3,7 @@ and the medical robotics field (no network: responses are faked)."""
 
 import json
 
-from eidothea import pagemeta, querylang
+from eidothea import http, pagemeta, querylang
 from eidothea.discover import feeds, sources
 from eidothea.probes import sets
 from eidothea.store import Store
@@ -55,13 +55,8 @@ SpringerLink (DOI): https://doi.org/10.1007/978-3-032-04971-1_1 BibTex @InProcee
 MICCAI 2025}, year = {2025}} Reviews Review #1 great"></head><body></body></html>"""
 
 
-class Resp:
-    def __init__(self, body, status=200):
-        self.status, self.ok = status, status == 200
-        self.body = body.encode() if isinstance(body, str) else body
-
-    def text(self):
-        return self.body.decode()
+def Resp(body, status=200):  # noqa: N802 - reads like the class it fakes
+    return http.Response(status, body.encode() if isinstance(body, str) else body, "https://fake")
 
 
 def test_parse_feed_reads_rss2_rdf_and_atom():

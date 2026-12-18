@@ -46,6 +46,32 @@ eidothea build-catalog data/scans/neuro
 papers to read first; `catalog.tsv` ranks every paper found. Everything lands under `./data`
 (or `$EIDOTHEA_DATA`), which is git-ignored.
 
+A whole field in one command, into the paper store:
+
+```bash
+eidothea doctor                      # what is set up: keys, sources, model tier, store
+eidothea build medical_robotics      # discover + venues + feeds at once, then snowball and a ranked catalog
+eidothea build robot_learning --from 2024-01 --fulltext 100 --summarize
+```
+
+`build` prints a table of what each stage added and how long it took, and saves the report under
+`data/runs/`. A live `eidothea build medical_robotics --from 2025-06 --per-query 50 --seeds 10` built a
+store of 4,654 papers in about two minutes.
+
+The same steps from Python, one function per stage, each returning a plain dict:
+
+```python
+from eidothea import api as eid
+
+store = eid.open_store()
+eid.discover(store, "medical_robotics", start="2025-01")
+eid.scan_venues(store, ["miccai-2025"])
+eid.scan_feeds(store)
+eid.snowball(store, "medical_robotics")
+for p in eid.search(store, tag="medical_robotics/surgical_robot_learning", limit=10):
+    print(p["year"], p["title"])
+```
+
 ## Fields
 
 Ready-made definitions you can use as they are or copy for your own field. A **taxonomy** maps a
@@ -166,7 +192,7 @@ pip install -e ".[mcp]"
 claude mcp add eidothea -- eidothea mcp          # Claude Code; other clients: command "eidothea", args ["mcp"]
 ```
 
-Its 24 tools follow one pattern: compact results by default, depth on request, long work in the
+Its 26 tools follow one pattern: compact results by default, depth on request, long work in the
 background. `overview` shows what is on; `discover`, `snowball`, `scan_venues`, `fetch_fulltext`,
 `summarize` and `recall_build` start background jobs polled with `job_status` (per-source health, log
 tail); `search_papers` lists papers without text; `get_paper(id, view=...)` returns the record, the
@@ -297,6 +323,8 @@ Every command has `--help`. Run `eidothea` alone for the list.
 
 | Stage | Command | What it does |
 |---|---|---|
+| Start here | `build` | a whole field in one go: discover, snowball, venues, feeds, ranked catalog |
+| | `doctor` | what is configured: every setting and what it unlocks, sources, model tier, store |
 | Find | `discover` | a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC, ... at once |
 | | `snowball` | papers the field's top papers cite, and papers citing them |
 | | `venues` | scan whole proceedings; sniff, add and suggest venues |
@@ -340,7 +368,7 @@ Every command has `--help`. Run `eidothea` alone for the list.
 |---|---|
 | `eidothea.sources` | arXiv OAI, bioRxiv, OpenReview, Crossref, Semantic Scholar, PDF download |
 | `eidothea.probes` | the probe engines; `probes.sets` holds one module of named queries per field |
-| `eidothea.taxonomy` | field taxonomies as `(id, group, label, regex)` rows |
+| `eidothea.taxonomy` | field taxonomies as `(id, group, label, regex)` rows; `taxonomy.base` tags with them |
 | `eidothea.analysis` | tag, count and rank a harvest; body, robot and actuator maps; trends |
 | `eidothea.graph` | the linked graph and its analytics |
 | `eidothea.store`, `eidothea.querylang` | the paper store; one query language for every source |
@@ -349,7 +377,10 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | `eidothea.fulltext` | full-text sources and parsers (arXiv HTML, JATS, TEI, S2ORC, LaTeX, PDF) |
 | `eidothea.summarize` | evidence cards, model summaries and their verification |
 | `eidothea.report` | catalogs, Markdown tables, BibTeX |
-| `eidothea.arxiv`, `eidothea.http` | the arXiv client, and polite HTTP with one pace per host |
+| `eidothea.api`, `eidothea.pipeline` | the Python API (one function per stage); `build` and `doctor` |
+| `eidothea.config` | every environment setting in one place (`eidothea doctor` lists them) |
+| `eidothea.registry` | named registries with a user overlay (venues, feeds) |
+| `eidothea.arxiv`, `eidothea.http` | the arXiv client, and polite HTTP with one pace per host (every network call) |
 
 </details>
 

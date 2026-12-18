@@ -11,12 +11,12 @@ PDFs are only the fallback: arXiv HTML, LaTeX source and JATS XML keep the autho
 from __future__ import annotations
 
 import importlib.util
-import os
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 
+from eidothea import config
 from eidothea.fulltext.document import Document, Section, clean, from_markdown
 from eidothea.fulltext.parsers import tei
 
@@ -34,7 +34,7 @@ _KNOWN = re.compile(r"(?i)^(abstract|introduction|background|related work|method
 
 def backends() -> list[str]:
     found = []
-    if os.environ.get("EIDOTHEA_GROBID_URL"):
+    if config.has("EIDOTHEA_GROBID_URL"):
         found.append("grobid")
     if importlib.util.find_spec("docling") is not None:
         found.append("docling")
@@ -60,7 +60,7 @@ def parse(paper_id: str, pdf: bytes, *, source: str) -> Document | None:
 
 
 def _grobid(paper_id: str, pdf: bytes, source: str) -> Document | None:
-    url = os.environ["EIDOTHEA_GROBID_URL"].rstrip("/") + "/api/processFulltextDocument"
+    url = config.get("EIDOTHEA_GROBID_URL").rstrip("/") + "/api/processFulltextDocument"
     with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
         f.write(pdf)
         f.flush()

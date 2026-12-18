@@ -10,7 +10,7 @@ Same contract as ``robotics_taxonomy.py`` (``SUBFIELDS``, ``tag``, ``tag_title``
 
 from __future__ import annotations
 
-import re
+from eidothea.taxonomy.base import tagger
 
 SUBFIELDS: list[tuple[str, str, str, str]] = [
     # --- A. sim-to-real gap
@@ -84,14 +84,4 @@ SUBFIELDS: list[tuple[str, str, str, str]] = [
      r"thermal (model|limit)|overheat|motor temperature|current limit|power limit|battery (voltage|sag)"),
 ]
 
-_COMPILED = [(i, g, lab, re.compile(rx)) for i, g, lab, rx in SUBFIELDS]
-
-
-def tag(title: str, abstract: str) -> list[str]:
-    text = f"{title} {abstract}".lower()
-    return [i for i, _g, _l, rx in _COMPILED if rx.search(text)]
-
-
-def tag_title(title: str) -> set[str]:
-    """Subfields whose regex matches the title alone (a stronger signal than the abstract)."""
-    return {i for i, _g, _l, rx in _COMPILED if rx.search(title.lower())}
+tag, tag_title = tagger(SUBFIELDS)

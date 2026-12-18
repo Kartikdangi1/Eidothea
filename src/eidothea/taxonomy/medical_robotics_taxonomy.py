@@ -14,7 +14,7 @@ Same contract as ``robotics_taxonomy.py`` (``SUBFIELDS``, ``tag``, ``tag_title``
 
 from __future__ import annotations
 
-import re
+from eidothea.taxonomy.base import groups, tagger
 
 SUBFIELDS: list[tuple[str, str, str, str]] = [
     # --- A. Surgical robots
@@ -67,19 +67,6 @@ SUBFIELDS: list[tuple[str, str, str, str]] = [
      r"phantom|ex vivo|ex-vivo|in vivo|in-vivo|cadaver|porcine|clinical (trial|study|evaluation|validation)|patients?\b"),
 ]
 
-GROUPS: dict[str, tuple[str, ...]] = {}
-for _i, _g, _l, _rx in SUBFIELDS:
-    GROUPS.setdefault(_g, ())
-    GROUPS[_g] += (_i,)
+GROUPS = groups(SUBFIELDS)
 
-_COMPILED = [(i, g, lab, re.compile(rx)) for i, g, lab, rx in SUBFIELDS]
-
-
-def tag(title: str, abstract: str) -> list[str]:
-    text = f"{title} {abstract}".lower()
-    return [i for i, _g, _l, rx in _COMPILED if rx.search(text)]
-
-
-def tag_title(title: str) -> set[str]:
-    """Subfields whose regex matches the title alone (a stronger signal than the abstract)."""
-    return {i for i, _g, _l, rx in _COMPILED if rx.search(title.lower())}
+tag, tag_title = tagger(SUBFIELDS)

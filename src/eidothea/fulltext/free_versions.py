@@ -24,16 +24,14 @@ import argparse
 import base64
 import difflib
 import json
-import os
 import re
 import sys
 import urllib.parse
 
-from eidothea import arxiv, http, pagemeta
+from eidothea import arxiv, config, http, pagemeta
 from eidothea.fulltext import pdf
 from eidothea.fulltext.document import Document
-from eidothea.fulltext.sources import (ArxivHtmlSource, ArxivPdfSource, ArxivSourceSource, Paper, Source,
-                                       _pdf_ready)
+from eidothea.fulltext.sources import ArxivHtmlSource, ArxivPdfSource, ArxivSourceSource, Paper, Source, _pdf_ready
 from eidothea.store import norm_arxiv, normalize_title
 
 RETIRED_HOSTS = ("citeseerx.ist.psu.edu",)        # CiteSeerX now redirects to the Internet Archive
@@ -98,7 +96,7 @@ def openalex_locations(doi: str) -> dict:
     params["select"] = "id,title,publication_year,open_access,locations,best_oa_location,ids"
     resp = http.get(f"https://api.openalex.org/works/doi:{urllib.parse.quote(doi)}?"
                     f"{urllib.parse.urlencode(params)}", attempts=3, quiet=True)
-    return json.loads(resp.body) if resp.ok else {}
+    return resp.json() if resp.ok else {}
 
 
 def sibling_works(title: str, own_id: str = "") -> list[dict]:
@@ -112,7 +110,7 @@ def sibling_works(title: str, own_id: str = "") -> list[dict]:
     resp = http.get(f"https://api.openalex.org/works?{urllib.parse.urlencode(params)}", attempts=3, quiet=True)
     if not resp.ok:
         return []
-    return [w for w in json.loads(resp.body).get("results") or []
+    return [w for w in resp.json().get("results") or []
             if w.get("id") != own_id and title_similarity(w.get("title") or "", title) >= 0.95]
 
 
@@ -240,20 +238,20 @@ def readme_links(readme: str, owner: str, repo: str) -> list[dict]:
 
 def github_candidates(title: str, limit: int = 3) -> list[dict]:
     headers = {"Accept": "application/vnd.github+json"}
-    if os.environ.get("GITHUB_TOKEN"):
-        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+    if config.has("GITHUB_TOKEN"):
+        headers["Authorization"] = f"Bearer {config.get('GITHUB_TOKEN')}"
     q = urllib.parse.quote(f'"{title}" in:readme')
     resp = http.get(f"https://api.github.com/search/repositories?q={q}&per_page={limit}", headers=headers,
                     attempts=2, quiet=True)
     if not resp.ok:
         return []
     out = []
-    for item in (json.loads(resp.body).get("items") or [])[:limit]:
+    for item in (resp.json().get("items") or [])[:limit]:
         owner, repo = item["full_name"].split("/", 1)
         r = http.get(f"https://api.github.com/repos/{owner}/{repo}/readme", headers=headers, attempts=2, quiet=True)
         if not r.ok:
             continue
-        body = json.loads(r.body)
+        body = r.json()
         text = base64.b64decode(body.get("content") or b"").decode("utf-8", errors="replace")
         for link in readme_links(text, owner, repo):
             out.append({**link, "repo": item["full_name"]})
@@ -296,20 +294,20 @@ def find_free(item: str, *, github: bool = True) -> dict:
         found = arxiv_by_title(title, work.get("publication_year"))
         if found:
             versions.insert(0, {"kind": "preprint", "where": "arXiv (title match)", "arxiv": found})
-    headers = {"x-api-key": os.environ["S2_API_KEY"]} if os.environ.get("S2_API_KEY") else {}
+    headers = config.s2_headers()
     resp = http.get(f"https://api.semanticscholar.org/graph/v1/paper/DOI:{urllib.parse.quote(item.strip())}"
                     "?fields=openAccessPdf", headers=headers, attempts=3 if headers else 2, quiet=True)
-    url = ((json.loads(resp.body).get("openAccessPdf") or {}).get("url") or "") if resp.ok else ""
+    url = ((resp.json().get("openAccessPdf") or {}).get("url") or "") if resp.ok else ""
     if url and all(v.get("url") != url for v in versions):
         versions.append({"kind": "open-access PDF (Semantic Scholar)", "where":
                          urllib.parse.urlsplit(url).hostname or "", "url": url})
     elif not resp.ok:
         versions_note = "Semantic Scholar rate-limited: set S2_API_KEY"
-    email = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", os.environ.get("EIDOTHEA_CONTACT", ""))
+    email = config.contact_email()
     if email:
-        r = http.get(f"https://api.unpaywall.org/v2/{urllib.parse.quote(item.strip())}?email={email.group(0)}",
+        r = http.get(f"https://api.unpaywall.org/v2/{urllib.parse.quote(item.strip())}?email={email}",
                      attempts=2, quiet=True)
-        for loc in (json.loads(r.body).get("oa_locations") or []) if r.ok else []:
+        for loc in (r.json().get("oa_locations") or []) if r.ok else []:
             u = loc.get("url_for_pdf") or loc.get("url")
             if u and all(v.get("url") != u for v in versions) and not any(h in u for h in RETIRED_HOSTS):
                 versions.append({"kind": f"{loc.get('host_type', 'open')} copy (Unpaywall)",

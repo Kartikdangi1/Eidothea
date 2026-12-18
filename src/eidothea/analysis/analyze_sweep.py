@@ -30,7 +30,6 @@ from __future__ import annotations
 import argparse
 import collections
 import gzip
-from eidothea.taxonomy import load as load_taxonomy
 import json
 import multiprocessing as mp
 import re
@@ -38,7 +37,7 @@ import sys
 from pathlib import Path
 
 from eidothea import dates
-
+from eidothea.taxonomy import load as load_taxonomy
 from eidothea.taxonomy.robotics_taxonomy import SUBFIELDS, tag, tag_title  # noqa: E402
 
 TOP_VENUE = re.compile(

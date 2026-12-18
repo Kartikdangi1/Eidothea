@@ -5,7 +5,7 @@
 ``fetch-citations`` gets counts; this gets who cites whom, which ``eidothea graph`` needs.
 Writes ``references.tsv`` with ``src<TAB>dst`` arXiv ids (references without an arXiv id are
 counted in ``stats.json`` and skipped). Resumable: a finished chunk is not requested again.
-At least 3 s between requests; an API key is read from ``S2_API_KEY`` if set.
+Paced by ``eidothea.http``; an API key is read from ``S2_API_KEY`` if set.
 """
 
 from __future__ import annotations
@@ -14,32 +14,19 @@ import argparse
 import csv
 import gzip
 import json
-import os
-import subprocess
 import sys
-import time
 from pathlib import Path
+
+from eidothea import config, http
 
 URL = "https://api.semanticscholar.org/graph/v1/paper/batch?fields=externalIds,references.externalIds"
 CHUNK = 100  # reference lists are large; the API caps the response size, not just the id count
-USER_AGENT = "eidothea/0.1 (literature mapping; set EIDOTHEA_CONTACT)"
 
 
 def post(ids: list[str]) -> list:
-    payload = json.dumps({"ids": [f"ARXIV:{i}" for i in ids]})
-    cmd = ["curl", "-sS", "-m", "120", "-A", USER_AGENT, "-X", "POST", URL,
-           "-H", "Content-Type: application/json", "-d", payload, "-w", "\n__HTTP__%{http_code}"]
-    if os.environ.get("S2_API_KEY"):
-        cmd += ["-H", f"x-api-key: {os.environ['S2_API_KEY']}"]
-    for attempt in range(1, 9):
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=140)
-        body, _, code = p.stdout.rpartition("\n__HTTP__")
-        if code.strip() == "200":
-            return json.loads(body)
-        wait = min(15.0 * attempt, 120.0)
-        print(f"  http {code.strip() or '0'}; waiting {wait:.0f}s (attempt {attempt})", flush=True)
-        time.sleep(wait)
-    raise RuntimeError("giving up")
+    """One batch request (paced and retried by ``eidothea.http``; the key goes in a header on stdin)."""
+    return http.post_json(URL, {"ids": [f"ARXIV:{i}" for i in ids]}, headers=config.s2_headers(),
+                          timeout=120, attempts=8)
 
 
 def edges(batch: list[str], result: list) -> tuple[list[tuple[str, str]], int]:
@@ -76,7 +63,6 @@ def main() -> int:
         batch = ids[n : n + CHUNK]
         fp.write_text(json.dumps([batch, post(batch)]))
         print(f"chunk {n // CHUNK + 1} done", flush=True)
-        time.sleep(3.0)
     total = skipped = 0
     with open(out / "references.tsv", "w") as g:
         g.write("src\tdst\n")

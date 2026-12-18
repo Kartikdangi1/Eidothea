@@ -6,6 +6,22 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `eidothea build <set>`: a whole field in one command. Discover, venue scans and feeds run at the
+  same time, then snowballing and the ranked catalog; full texts and summaries on request. Prints a
+  stage table and saves the report in `runs/`. Probe sets name their venues in `VENUES`.
+- `eidothea doctor`: every setting (set or not, secrets never shown) and what it unlocks, the
+  sources and what they need, the model tier, the store.
+- Python API `eidothea.api`: one function per stage on one store (`discover`, `snowball`,
+  `scan_venues`, `scan_feeds`, `watch`, `search`, `get_paper`, `fetch_fulltext`, `find_free`,
+  `summarize`, `recall`, `build`, `doctor`), each returning a plain dict.
+- MCP tools `build` and `doctor`; `eidothea --help` lists commands in sections.
+
+### Changed
+- One layer for each concern: `config` holds every environment setting; every network call goes
+  through `http` (new `get_json`, `post_json`, `Response.json()`, `HttpError`, `Retry-After`), including
+  the arXiv OAI and bioRxiv harvesters, `fetch-references` and `crossref-scan`; venues and feeds share
+  `registry.Registry`; all taxonomies tag through `taxonomy.base.tagger`. `discover` and `snowball` are
+  library functions with thin command wrappers.
 - Early discovery: `eidothea feeds` reads arXiv's daily RSS (rss.arxiv.org, categories combined into two
   requests), Hugging Face daily papers, bioRxiv/medRxiv by date and category, journal early-access tables
   of contents (IEEE, Nature, Science, Elsevier) and new Crossref DOIs by ISSN; keeps the items that match a
@@ -30,8 +46,15 @@ and the project uses [semantic versioning](https://semver.org/).
   arXiv pages of 1,000, snowball seeds and OpenAlex id batches in parallel, venue pages a few at a time,
   several venues at once, SQLite `synchronous=NORMAL`. Building a robot-learning store with discovery,
   snowballing and two venue scans: about 10 min before, 2 min 11 s after.
+- `scan-arxiv-topics` takes `--set` and `--from/--to` (default: the last 24 months) instead of fixed windows.
+- `analyze-robotics-sweep` is now `analyze-sweep`.
+- CI uses `actions/checkout@v7` and `actions/setup-python@v7`.
+- `body-map`, `robot-map` and `actuator-map` take their corpora as arguments; date defaults are relative to today.
 
 ### Fixed
+- `fetch-references` sent the Semantic Scholar key on curl's command line (visible in the process
+  list); it now goes on stdin like every other request.
+- The MCP `feeds_scan` tool could not start its job.
 - The store accepts authors given as `{"name": ...}` or `{"given", "family"}` objects.
 - arXiv access follows arXiv's rules: content from `export.arxiv.org` (not `arxiv.org`, whose robots.txt
   asks for a 15 s crawl-delay and disallows `/e-print`), LaTeX source from `/src`, the API on one
@@ -80,12 +103,6 @@ and the project uses [semantic versioning](https://semver.org/).
 - `eidothea.arxiv`: one rate-limited arXiv client shared by every command; `EIDOTHEA_CONTACT` sets a
   contact in the User-Agent.
 - Contributing guide, code of conduct, security policy, citation file, issue and PR templates.
-
-### Changed
-- `scan-arxiv-topics` takes `--set` and `--from/--to` (default: the last 24 months) instead of fixed windows.
-- `analyze-robotics-sweep` is now `analyze-sweep`.
-- CI uses `actions/checkout@v7` and `actions/setup-python@v7`.
-- `body-map`, `robot-map` and `actuator-map` take their corpora as arguments; date defaults are relative to today.
 
 ### Removed
 - `scan-arxiv-neuro`, `scan-arxiv-papers`, `build-neuro-catalog`, `build-literature-catalog`,

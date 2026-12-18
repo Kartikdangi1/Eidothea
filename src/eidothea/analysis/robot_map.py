@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import gzip
-from eidothea.taxonomy import load as load_taxonomy
 import json
 import os
 import re
@@ -35,8 +34,9 @@ from concurrent.futures import ProcessPoolExecutor
 from itertools import islice
 from pathlib import Path
 
-from eidothea.analysis.body_map import CUES, NUMBER, tldr  # noqa: E402
 from eidothea import dates
+from eidothea.analysis.body_map import CUES, NUMBER, tldr  # noqa: E402
+from eidothea.taxonomy import load as load_taxonomy
 
 RECENT = dates.months_ago(6)  # papers from the last six months get a small reading-priority bonus
 

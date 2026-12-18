@@ -5,7 +5,8 @@ A set module exposes
 * ``PROBES``: ``{name: arXiv API query}`` (required);
 * ``GROUPS``: ``{label: (probe names, ...)}`` for the tables, optional (one group otherwise);
 * ``THEMES``: ``[(regex, weight, theme), ...]`` scoring title + abstract in ``build-catalog``, optional;
-* ``TRENDS``: ``{label: regex}`` for ``trend-counts``, optional (falls back to ``THEMES``).
+* ``TRENDS``: ``{label: regex}`` for ``trend-counts``, optional (falls back to ``THEMES``);
+* ``VENUES``: names of registered venues (``eidothea venues list``) that ``eidothea build`` scans, optional.
 
 Add a field by adding a module here (or anywhere importable, and pass its dotted path).
 """
@@ -43,3 +44,8 @@ def themes(mod: ModuleType) -> list[tuple[str, int, str]]:
 
 def trends(mod: ModuleType) -> dict[str, str]:
     return dict(getattr(mod, "TRENDS", None) or {name: rx for rx, _w, name in themes(mod)})
+
+
+def venues(mod: ModuleType) -> list[str]:
+    """The venues ``eidothea build`` scans for this set (its ``VENUES``, if any)."""
+    return list(getattr(mod, "VENUES", ()))

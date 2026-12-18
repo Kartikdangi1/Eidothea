@@ -30,7 +30,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from eidothea import scans
+from eidothea import config, scans
 from eidothea.fulltext.document import Document, path_for
 from eidothea.fulltext.sources import Paper, S2orcSource, Source, default_chain
 from eidothea.paths import data_dir
@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default=None, help="output directory (default: $EIDOTHEA_DATA/fulltext)")
     ap.add_argument("--local", action="append", default=[], metavar="DIR",
                     help="directory of bulk-downloaded full texts, searched first (repeatable)")
-    ap.add_argument("--s2orc", default=os.environ.get("EIDOTHEA_S2ORC_DIR"), help="directory of S2ORC shards")
+    ap.add_argument("--s2orc", default=config.get("EIDOTHEA_S2ORC_DIR") or None, help="directory of S2ORC shards")
     ap.add_argument("--sources", nargs="*", help="only these sources, in this order (see --list-sources)")
     ap.add_argument("--workers", type=int, default=8, help="papers fetched in parallel")
     ap.add_argument("--limit", type=int, default=0, help="only the first N papers")
@@ -113,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--list-sources", action="store_true", help="show the sources and what each needs")
     args = ap.parse_args(argv)
 
-    local = [*args.local, *filter(None, os.environ.get("EIDOTHEA_LOCAL_FULLTEXT", "").split(os.pathsep))]
+    local = [*args.local, *filter(None, config.get("EIDOTHEA_LOCAL_FULLTEXT").split(os.pathsep))]
     chain = default_chain(local, args.s2orc)
     if args.sources:
         by_name = {s.name: s for s in chain}

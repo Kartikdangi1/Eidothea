@@ -25,9 +25,8 @@ Each entry is ``(id, group, label, regex)``. Regexes are broad (recall over prec
 
 from __future__ import annotations
 
-import re
-
 from eidothea.taxonomy.actuator_taxonomy import SUBFIELDS as _ACT
+from eidothea.taxonomy.base import tagger
 from eidothea.taxonomy.robotics_taxonomy import SUBFIELDS as _ROB
 
 # The actuator subfields keep their ids; only the group name changes so the report lists them under hardware.
@@ -304,14 +303,4 @@ GATES = {"rpo_hardware: actuators": (
 # Fix a typo-prone group name used above so every navigation subfield lands in one group.
 SUBFIELDS = [(i, "roboparty_navigation" if g == "rpo_navigation_loc" else g, lab, rx) for i, g, lab, rx in SUBFIELDS]
 
-_COMPILED = [(i, g, lab, re.compile(rx)) for i, g, lab, rx in SUBFIELDS]
-
-
-def tag(title: str, abstract: str) -> list[str]:
-    text = f"{title} {abstract}".lower()
-    return [i for i, _g, _l, rx in _COMPILED if rx.search(text)]
-
-
-def tag_title(title: str) -> set[str]:
-    """Subfields whose regex matches the title alone (a stronger signal than the abstract)."""
-    return {i for i, _g, _l, rx in _COMPILED if rx.search(title.lower())}
+tag, tag_title = tagger(SUBFIELDS)

@@ -36,10 +36,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
+
+from eidothea import config
 
 TERMS = [
     "robot", "robotic", "manipulation", "humanoid", "locomotion", "embodied",
@@ -90,8 +91,8 @@ def is_robotics(rec: dict) -> bool:
 def client_from_env():
     import openreview
 
-    user, pw = os.environ.get("OPENREVIEW_USERNAME"), os.environ.get("OPENREVIEW_PASSWORD")
-    token = os.environ.get("OPENREVIEW_TOKEN")
+    user, pw = config.get("OPENREVIEW_USERNAME"), config.get("OPENREVIEW_PASSWORD")
+    token = config.get("OPENREVIEW_TOKEN")
     if token:
         return openreview.api.OpenReviewClient(baseurl="https://api2.openreview.net", token=token)
     if not (user and pw):

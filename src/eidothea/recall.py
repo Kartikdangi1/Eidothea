@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import time
@@ -30,7 +29,7 @@ import urllib.parse
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from eidothea import http
+from eidothea import config, http
 from eidothea.discover.sources import OpenAlexSource
 from eidothea.paths import data_dir
 from eidothea.store import Store, clean_record, normalize_title, parse_id
@@ -87,14 +86,14 @@ def survey_references(survey: str, oa: OpenAlexSource) -> tuple[str, list[dict]]
         return recs[0]["title"], oa.by_ids(recs[0]["refs"])
     ref = next((f"arXiv:{a.split(':', 1)[1]}" for a in parse_id(survey) if a.startswith("arxiv:")),
                next((f"DOI:{d}" for d in dois), survey))
-    headers = {"x-api-key": os.environ["S2_API_KEY"]} if os.environ.get("S2_API_KEY") else {}
+    headers = config.s2_headers()
     url = (f"https://api.semanticscholar.org/graph/v1/paper/{urllib.parse.quote(ref)}/references?"
            "fields=title,year,externalIds,venue&limit=1000")
     resp = http.get(url, headers=headers, attempts=4)
     if not resp.ok:
         return (recs[0]["title"] if recs else survey), []
     out = []
-    for item in json.loads(resp.body).get("data") or []:
+    for item in resp.json().get("data") or []:
         p = item.get("citedPaper") or {}
         ext = p.get("externalIds") or {}
         out.append({"title": p.get("title") or "", "year": p.get("year"), "doi": ext.get("DOI") or "",

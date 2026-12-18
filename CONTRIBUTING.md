@@ -17,11 +17,28 @@ The tests run offline. Commands that harvest or probe talk to live APIs. When yo
 point `--out` at `data/` (git-ignored), keep runs small (`--only`, `--top`, `--days`), and set
 `EIDOTHEA_CONTACT` so API operators can reach you.
 
+## How the code fits together
+
+```
+cli.py ──> pipeline.py (build, doctor) ──> api.py (one function per stage) ──> discover/, fulltext/, summarize/, recall.py
+mcp_server.py ─────────────────────────────┘
+every network call ──> http.py (pacing, retries, Retry-After)     every setting ──> config.py
+venues and feeds ──> registry.py (built-in JSON + $EIDOTHEA_DATA overlay)
+probe sets ──> probes/sets/<field>.py     taxonomies ──> taxonomy/<field>_taxonomy.py + taxonomy/base.py
+```
+
+- A new capability is a library function first (returning a plain dict), then a command in
+  `cli.GROUPS`, then, if a model should drive it, an MCP tool. `api.py` re-exports it for Python users.
+- Read settings with `config.get` / `config.has` and add new ones to `config.SETTINGS`, so
+  `eidothea doctor` explains them. Never read `os.environ` elsewhere.
+- Call the network through `http.get`, `http.get_json` or `http.post_json`, never `urllib` or a
+  `curl` of your own.
+
 ## What makes a good change
 
 - **A new field.** Add a taxonomy (`src/eidothea/taxonomy/<field>_taxonomy.py`, listed in
-  `taxonomy.BUILTIN`) or a probe set (`src/eidothea/probes/sets/<field>.py`, listed in
-  `sets.BUILTIN`). Say in the module docstring what the field covers and what it deliberately leaves out.
+  `taxonomy.BUILTIN`, ending in `tag, tag_title = tagger(SUBFIELDS)`) or a probe set
+  (`src/eidothea/probes/sets/<field>.py`, listed in `sets.BUILTIN`, with `VENUES` for `eidothea build`). Say in the module docstring what the field covers and what it deliberately leaves out.
 - **Regexes stay lowercase ASCII.** The tagger lowercases text instead of using `re.I`;
   `tests/test_taxonomy.py` checks it.
 - **Stay polite to the APIs.** All requests go through `eidothea/http.py`, which paces each host (and

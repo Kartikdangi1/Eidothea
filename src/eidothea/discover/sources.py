@@ -18,15 +18,13 @@ A record uses the store's fields (``eidothea.store.FIELDS``) plus ``refs`` (Open
 
 from __future__ import annotations
 
-import json
-import os
 import re
 import threading
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-from eidothea import arxiv, dates, http, querylang
+from eidothea import arxiv, config, dates, http, querylang
 
 
 class Blocked(RuntimeError):
@@ -47,8 +45,7 @@ class Source:
 
 
 def _contact_email() -> str:
-    m = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", os.environ.get("EIDOTHEA_CONTACT", ""))
-    return m.group(0) if m else ""
+    return config.contact_email()
 
 
 def _json(resp: http.Response) -> dict:
@@ -56,7 +53,7 @@ def _json(resp: http.Response) -> dict:
         raise Blocked(f"http {resp.status}: bot check")
     if not resp.ok:
         raise RuntimeError(f"http {resp.status}: {resp.text()[:160]}")
-    return json.loads(resp.body)
+    return resp.json()
 
 
 # ---------------------------------------------------------------------------------------------------- arXiv
@@ -90,8 +87,8 @@ def openalex_params(**extra) -> dict:
     p = {"select": OPENALEX_SELECT, **extra}
     if _contact_email():
         p["mailto"] = _contact_email()
-    if os.environ.get("OPENALEX_API_KEY"):
-        p["api_key"] = os.environ["OPENALEX_API_KEY"]
+    if config.has("OPENALEX_API_KEY"):
+        p["api_key"] = config.get("OPENALEX_API_KEY")
     return p
 
 
@@ -134,7 +131,7 @@ class OpenAlexSource(Source):
         """Up to ``limit`` records. Cursor paging needs an API key; without one, ``page=`` paging is used
         (OpenAlex serves the first 10,000 results that way). Records fetched before a failing page are kept."""
         out: list[dict] = []
-        cursor = "*" if os.environ.get("OPENALEX_API_KEY") else None
+        cursor = "*" if config.has("OPENALEX_API_KEY") else None
         page = 1
         while len(out) < limit:
             params = {"filter": filters, "per-page": min(200, max(1, limit - len(out)))}
@@ -195,7 +192,7 @@ class SemanticScholarSource(Source):
         q = querylang.to_semantic_scholar(query)
         if not q:
             return []
-        headers = {"x-api-key": os.environ["S2_API_KEY"]} if os.environ.get("S2_API_KEY") else {}
+        headers = config.s2_headers()
         params = {"query": q, "fields": "title,year,publicationDate,externalIds,venue,authors,abstract,"
                                         "citationCount,openAccessPdf,url",
                   "publicationDateOrYear": f"{start}:{end}"}
@@ -320,14 +317,14 @@ class ScholarSource(Source):
     URL = "https://serpapi.com/search.json"
 
     def available(self):
-        return (True, "") if os.environ.get("SERPAPI_KEY") else (False, "SERPAPI_KEY not set")
+        return (True, "") if config.has("SERPAPI_KEY") else (False, "SERPAPI_KEY not set")
 
     def search(self, query, *, start, end, limit):
         kw = querylang.keywords(query)
         out = []
         for offset in range(0, limit, 20):
             params = {"engine": "google_scholar", "q": kw, "as_ylo": start[:4], "as_yhi": end[:4], "num": 20,
-                      "start": offset, "api_key": os.environ["SERPAPI_KEY"]}
+                      "start": offset, "api_key": config.get("SERPAPI_KEY")}
             data = _json(http.get(f"{self.URL}?{urllib.parse.urlencode(params)}", attempts=3))
             rows = data.get("organic_results") or []
             for r in rows:

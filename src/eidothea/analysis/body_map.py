@@ -27,6 +27,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from itertools import islice
 from pathlib import Path
+
 from eidothea import dates
 
 RECENT = dates.months_ago(6)  # papers from the last six months get a small reading-priority bonus

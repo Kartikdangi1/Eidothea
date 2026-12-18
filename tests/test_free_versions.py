@@ -36,11 +36,8 @@ def test_sibling_records_add_the_conference_version(monkeypatch):
     other = {"id": "https://openalex.org/W3", "title": "Comparison of regularization methods for ImageNet classification",
              "locations": [{"is_oa": True, "pdf_url": "https://other.example/x.pdf"}]}
 
-    class Resp:
-        ok, status = True, 200
-        body = json.dumps({"results": [WORK, sibling, other]}).encode()
-
-    monkeypatch.setattr(fv.http, "get", lambda url, **kw: Resp())
+    body = json.dumps({"results": [WORK, sibling, other]}).encode()
+    monkeypatch.setattr(fv.http, "get", lambda url, **kw: fv.http.Response(200, body, url))
     locs = fv.all_free_locations(WORK)
     urls = [x.get("url") for x in locs]
     assert "https://proceedings.neurips.cc/p/2012/hash/abc.html" in urls      # same title: kept

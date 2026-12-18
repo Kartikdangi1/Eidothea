@@ -15,11 +15,11 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
-from eidothea.taxonomy import load as load_taxonomy
 import json
 import sys
 from pathlib import Path
 
+from eidothea.taxonomy import load as load_taxonomy
 from eidothea.taxonomy.robotics_taxonomy import (  # noqa: E402, F401  (defaults; main() may swap them)
     SUBFIELDS,
     tag_title,

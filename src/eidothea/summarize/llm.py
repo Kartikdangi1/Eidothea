@@ -14,11 +14,12 @@ the same paper and model give the same kind of answer every time (temperature 0)
 from __future__ import annotations
 
 import json
-import os
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from eidothea import config as settings
 
 FIELDS = {
     "one_line": "the paper's main finding in one sentence",
@@ -50,9 +51,9 @@ def prompt(title: str, text: str, truncated: bool) -> str:
 
 
 def config() -> dict:
-    return {"url": os.environ.get("EIDOTHEA_LLM_URL", "").rstrip("/"),
-            "model": os.environ.get("EIDOTHEA_LLM_MODEL", ""),
-            "key": os.environ.get("EIDOTHEA_LLM_KEY", "")}
+    return {"url": settings.get("EIDOTHEA_LLM_URL").rstrip("/"),
+            "model": settings.get("EIDOTHEA_LLM_MODEL"),
+            "key": settings.get("EIDOTHEA_LLM_KEY")}
 
 
 def available() -> tuple[bool, str]:

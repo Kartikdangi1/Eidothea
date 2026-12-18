@@ -7,11 +7,14 @@ included) are passed to curl on stdin, never on its command line, so keys do not
 process list.
 
 Set ``EIDOTHEA_CONTACT`` (an email or URL) to add a contact to the User-Agent; several APIs give
-identified clients a faster, more reliable service.
+identified clients a faster, more reliable service. A ``Retry-After`` header is honoured. Every module
+that talks to the network goes through here; the only exceptions are uploads to a local GROBID
+server, the resumable S2ORC dataset download and calls to a local model server.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -21,9 +24,8 @@ import time
 import urllib.parse
 from dataclasses import dataclass
 
-from eidothea import __version__
+from eidothea import __version__, config
 
-# Minimum seconds between requests to one host. Anything not listed gets DEFAULT_GAP.
 # Minimum seconds between requests, keyed by host or host + path prefix (the longest match wins).
 # arXiv (https://info.arxiv.org/help/bulk_data.html, /help/api/tou.html): automated access goes to
 # export.arxiv.org; its APIs allow one request every 3 s on a single connection; content (HTML, PDF,
@@ -60,15 +62,16 @@ HOST_GAPS = {
     "www.nature.com": 1.0,
     "www.science.org": 1.0,
     "rss.sciencedirect.com": 1.0,
+    "oaipmh.arxiv.org": 3.0,          # arXiv OAI-PMH (bulk metadata): exclusive
 }
 DEFAULT_GAP = 1.0
 # Pacing keys where only one request may be in flight at a time; the gap counts from the end of the last one.
-EXCLUSIVE = {"export.arxiv.org/api", "export.arxiv.org/oai2"}
+EXCLUSIVE = {"export.arxiv.org/api", "export.arxiv.org/oai2", "oaipmh.arxiv.org"}
 RETRY_STATUS = {0, 408, 425, 429, 500, 502, 503, 504}
 
 
 def user_agent() -> str:
-    contact = os.environ.get("EIDOTHEA_CONTACT", "").strip()
+    contact = config.get("EIDOTHEA_CONTACT")
     return f"eidothea/{__version__} (literature mapping{'; ' + contact if contact else ''})"
 
 
@@ -133,6 +136,7 @@ class Response:
     status: int
     body: bytes
     url: str
+    retry_after: float = 0.0
 
     @property
     def ok(self) -> bool:
@@ -140,6 +144,22 @@ class Response:
 
     def text(self) -> str:
         return self.body.decode("utf-8", errors="replace")
+
+    def json(self):
+        return json.loads(self.body)
+
+    def raise_for_status(self) -> Response:
+        if not self.ok:
+            raise HttpError(self.status, self.url)
+        return self
+
+
+class HttpError(RuntimeError):
+    """A request that ended with a status other than 200 after its retries."""
+
+    def __init__(self, status: int, url: str) -> None:
+        super().__init__(f"http {status or 'error'}: {url[:150]}")
+        self.status, self.url = status, url
 
 
 def request(url: str, *, method: str = "GET", headers: dict[str, str] | None = None, data: bytes | None = None,
@@ -151,7 +171,7 @@ def request(url: str, *, method: str = "GET", headers: dict[str, str] | None = N
     resp = Response(0, b"", url)
     for attempt in range(1, attempts + 1):
         cmd = ["curl", "-sS", "-L", "--max-time", str(timeout), "-X", method, "-H", "@-",
-               "-w", "\n__HTTP__%{http_code}"]
+               "-w", "\n__HTTP__%{http_code} %header{retry-after}"]
         tmp = None
         if data is not None:
             tmp = tempfile.NamedTemporaryFile(delete=False)
@@ -162,17 +182,19 @@ def request(url: str, *, method: str = "GET", headers: dict[str, str] | None = N
             with host:     # paced; held for the whole request where the host allows one connection only
                 p = subprocess.run([*cmd, url], input=header_lines.encode(), capture_output=True,
                                    timeout=timeout + 20, check=False)
-            body, _, code = p.stdout.rpartition(b"\n__HTTP__")
-            status = int(code.strip() or 0)
+            body, _, tail = p.stdout.rpartition(b"\n__HTTP__")
+            code, _, after = tail.decode(errors="replace").strip().partition(" ")
+            status = int(code) if code.isdigit() else 0
+            retry_after = float(after) if after.strip().isdigit() else 0.0
         except subprocess.TimeoutExpired:
-            body, status = b"", 0
+            body, status, retry_after = b"", 0, 0.0
         finally:
             if tmp:
                 os.unlink(tmp.name)
-        resp = Response(status, body, url)
+        resp = Response(status, body, url, retry_after)
         if status not in RETRY_STATUS or attempt == attempts:
             return resp
-        pause = min(10.0 * 2 ** (attempt - 1), 180.0)
+        pause = max(min(10.0 * 2 ** (attempt - 1), 180.0), min(retry_after + 1, 600.0) if retry_after else 0.0)
         if not quiet:
             print(f"  {host_of(url)}: http {status or 'error'}; retrying in {pause:.0f}s ({attempt}/{attempts})",
                   file=sys.stderr, flush=True)
@@ -182,3 +204,14 @@ def request(url: str, *, method: str = "GET", headers: dict[str, str] | None = N
 
 def get(url: str, **kw) -> Response:
     return request(url, **kw)
+
+
+def get_json(url: str, **kw):
+    """GET and decode JSON; raises ``HttpError`` unless the answer is 200."""
+    return request(url, **kw).raise_for_status().json()
+
+
+def post_json(url: str, payload, *, headers: dict[str, str] | None = None, **kw):
+    """POST ``payload`` as JSON and decode the JSON answer; raises ``HttpError`` unless 200."""
+    hdrs = {"Content-Type": "application/json", **(headers or {})}
+    return request(url, method="POST", headers=hdrs, data=json.dumps(payload).encode(), **kw).raise_for_status().json()

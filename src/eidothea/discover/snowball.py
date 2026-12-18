@@ -42,6 +42,71 @@ def resolve_seeds(store: Store, oa: OpenAlexSource, seeds: list[dict]) -> list[s
     return list(dict.fromkeys(have))
 
 
+def snowball(store: Store, *, set_name: str | None = None, tag: str | None = None, ids: list[str] | None = None,
+             seeds: int = 50, direction: str = "both", min_links: int = 2, per_seed: int = 100,
+             progress: str | None = None, run: str | None = None) -> dict:
+    """Follow the citation graph of seed papers through OpenAlex into ``store``; returns counts.
+
+    Seeds are ``ids`` (arXiv ids, DOIs, openalex:W...) or the ``seeds`` most cited papers tagged
+    ``tag`` or ``set_name``. ``direction``: both, backward (what they cite) or forward (what cites them).
+    A candidate is kept if it matches a probe or is linked to at least ``min_links`` seeds.
+    """
+    run = run or "snowball-" + time.strftime("%Y%m%d-%H%M%S")
+    prog = Progress(progress, run)
+    oa = OpenAlexSource()
+    tagger = Tagger()
+    if ids:
+        seed_rows = [store.get(pid) for pid in (store.resolve(i) for i in ids) if pid]
+        missing = [i for i in ids if not store.resolve(i)]
+        if missing:
+            from eidothea.store import parse_id
+            dois = [a.split(":", 1)[1] for i in missing for a in parse_id(i) if a.startswith("doi:")]
+            dois += [f"10.48550/arxiv.{a.split(':', 1)[1].lower()}" for i in missing for a in parse_id(i)
+                     if a.startswith("arxiv:")]
+            for rec in oa.by_ids(dois, key="doi") if dois else []:
+                pid, _ = store.upsert(rec, "openalex")
+                seed_rows.append(store.get(pid))
+    elif set_name or tag:
+        seed_rows = store.papers(tag=tag or set_name, limit=seeds, order="cited")
+    else:
+        raise ValueError("pass set_name, tag or ids")
+    seed_ids = resolve_seeds(store, oa, seed_rows)
+    print(f"{len(seed_rows)} seeds, {len(seed_ids)} resolved in OpenAlex", file=sys.stderr, flush=True)
+    links: Counter[str] = Counter()
+    records: dict[str, tuple[dict, str]] = {}
+    if direction in ("both", "backward"):
+        for rec in oa.by_ids(seed_ids):
+            for ref in rec.get("refs") or []:
+                links[ref] += 1
+        refs = [r for r in links if r not in seed_ids]
+        prog.update("backward", candidates=len(refs))
+        for rec in oa.by_ids(refs):
+            records[rec["openalex"].rsplit("/", 1)[-1]] = (rec, "snowball:backward")
+    if direction in ("both", "forward"):
+        # seeds in parallel: OpenAlex's pace is enforced per host by eidothea.http
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for n, recs in enumerate(pool.map(lambda sid: oa.citing(sid, per_seed), seed_ids), 1):
+                for rec in recs:
+                    key = rec["openalex"].rsplit("/", 1)[-1]
+                    links[key] += 1
+                    records.setdefault(key, (rec, "snowball:forward"))
+                prog.update("forward", seeds_done=n, total=len(seed_ids))
+    origin = f"{set_name or (tag or 'snowball').split('/')[0]}/_snowball"
+    tally: Counter[str] = Counter()
+    for key, (rec, source) in records.items():
+        strong = links[key] >= min_links
+        if not tagger.tags(rec) and not strong:
+            tally["dropped"] += 1
+            continue
+        kept, added = store_record(store, tagger, rec, source, run, origin=origin if strong else "")
+        tally["kept"] += kept
+        tally["added"] += added
+    health = {"seeds": len(seed_ids), "candidates": len(records), "kept": 0, "added": 0, "dropped": 0, **tally,
+              "cost_usd": round(oa.cost, 4)}
+    prog.finish(health=health, run_status="OK" if seed_ids else "WARN", store=store.stats())
+    return health
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="eidothea snowball", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -56,62 +121,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--progress", default=None)
     ap.add_argument("--run", default=None)
     args = ap.parse_args(argv)
-    store = Store(args.store)
-    run = args.run or "snowball-" + time.strftime("%Y%m%d-%H%M%S")
-    progress = Progress(args.progress, run)
-    oa = OpenAlexSource()
-    tagger = Tagger()
-    if args.ids:
-        seeds = [store.get(pid) for pid in (store.resolve(i) for i in args.ids) if pid]
-        missing = [i for i in args.ids if not store.resolve(i)]
-        if missing:
-            from eidothea.store import parse_id
-            dois = [a.split(":", 1)[1] for i in missing for a in parse_id(i) if a.startswith("doi:")]
-            dois += [f"10.48550/arxiv.{a.split(':', 1)[1].lower()}" for i in missing for a in parse_id(i)
-                     if a.startswith("arxiv:")]
-            for rec in oa.by_ids(dois, key="doi") if dois else []:
-                pid, _ = store.upsert(rec, "openalex")
-                seeds.append(store.get(pid))
-    elif args.set or args.tag:
-        seeds = store.papers(tag=args.tag or args.set, limit=args.seeds, order="cited")
-    else:
+    if not (args.ids or args.set or args.tag):
         ap.error("pass --set, --tag or --ids")
-    seed_ids = resolve_seeds(store, oa, seeds)
-    print(f"{len(seeds)} seeds, {len(seed_ids)} resolved in OpenAlex", flush=True)
-    links: Counter[str] = Counter()
-    records: dict[str, tuple[dict, str]] = {}
-    if args.direction in ("both", "backward"):
-        for rec in oa.by_ids(seed_ids):
-            for ref in rec.get("refs") or []:
-                links[ref] += 1
-        refs = [r for r in links if r not in seed_ids]
-        progress.update("backward", candidates=len(refs))
-        for rec in oa.by_ids(refs):
-            records[rec["openalex"].rsplit("/", 1)[-1]] = (rec, "snowball:backward")
-    if args.direction in ("both", "forward"):
-        # seeds in parallel: OpenAlex's pace is enforced per host by eidothea.http
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            for n, recs in enumerate(pool.map(lambda sid: oa.citing(sid, args.per_seed), seed_ids), 1):
-                for rec in recs:
-                    key = rec["openalex"].rsplit("/", 1)[-1]
-                    links[key] += 1
-                    records.setdefault(key, (rec, "snowball:forward"))
-                progress.update("forward", seeds_done=n, total=len(seed_ids))
-    origin = f"{args.set or (args.tag or 'snowball').split('/')[0]}/_snowball"
-    tally = Counter()
-    for key, (rec, source) in records.items():
-        strong = links[key] >= args.min_links
-        if not tagger.tags(rec) and not strong:
-            tally["dropped"] += 1
-            continue
-        kept, added = store_record(store, tagger, rec, source, run, origin=origin if strong else "")
-        tally["kept"] += kept
-        tally["added"] += added
-    health = {"seeds": len(seed_ids), "candidates": len(records), **tally, "cost_usd": round(oa.cost, 4)}
-    progress.finish(health=health, run_status="OK" if seed_ids else "WARN", store=store.stats())
-    print(f"{len(records)} candidates: {tally['kept']} kept ({tally['added']} new to the store), "
-          f"{tally['dropped']} dropped (no probe match, fewer than {args.min_links} links); "
-          f"OpenAlex cost ${oa.cost:.3f}")
+    h = snowball(Store(args.store), set_name=args.set, tag=args.tag, ids=args.ids, seeds=args.seeds,
+                 direction=args.direction, min_links=args.min_links, per_seed=args.per_seed,
+                 progress=args.progress, run=args.run)
+    print(f"{h['candidates']} candidates: {h.get('kept', 0)} kept ({h.get('added', 0)} new to the store), "
+          f"{h.get('dropped', 0)} dropped (no probe match, fewer than {args.min_links} links); "
+          f"OpenAlex cost ${h['cost_usd']:.3f}")
     return 0
 
 

@@ -42,20 +42,21 @@ from pathlib import Path
 from eidothea import http
 from eidothea.discover.run import Tagger, store_record
 from eidothea.paths import data_dir
+from eidothea.registry import Registry
 from eidothea.store import Store, norm_arxiv, norm_doi
 
 BUILTIN = Path(__file__).with_name("feeds.json")
 
 
+REGISTRY = Registry(BUILTIN, "feeds.json", "feed")
+
+
 def user_registry() -> Path:
-    return data_dir() / "feeds.json"
+    return REGISTRY.user_path
 
 
 def registry() -> dict[str, dict]:
-    entries = json.loads(BUILTIN.read_text())
-    if user_registry().exists():
-        entries += json.loads(user_registry().read_text())
-    return {e["name"]: e for e in entries}
+    return REGISTRY.entries()
 
 
 # --------------------------------------------------------------------------------------------- parsing
@@ -181,7 +182,7 @@ def fetch(feed: dict, *, days: int | None = None) -> list[dict]:
         resp = http.get(feed.get("url", "https://huggingface.co/api/daily_papers?limit=100"), attempts=3, quiet=True)
         if not resp.ok:
             raise RuntimeError(f"http {resp.status}")
-        return _hf_records(json.loads(resp.body))
+        return _hf_records(resp.json())
     if kind == "rxiv":
         server = feed.get("server", "biorxiv")
         n = days or feed.get("days", 2)
@@ -197,7 +198,7 @@ def fetch(feed: dict, *, days: int | None = None) -> list[dict]:
                                 attempts=3, quiet=True, timeout=90)
                 if not resp.ok:
                     raise RuntimeError(f"http {resp.status}")
-                data = json.loads(resp.body)
+                data = resp.json()
                 items = data.get("collection") or []
                 recs += _rxiv_records(server, items, [cat] if cat else [])
                 cursor += len(items)
@@ -216,7 +217,7 @@ def fetch(feed: dict, *, days: int | None = None) -> list[dict]:
         if not resp.ok:
             raise RuntimeError(f"http {resp.status}")
         out = []
-        for it in (json.loads(resp.body).get("message") or {}).get("items") or []:
+        for it in (resp.json().get("message") or {}).get("items") or []:
             title = _text((it.get("title") or [""])[0])
             if not title:
                 continue
@@ -319,7 +320,7 @@ def lead(store: Store, *, days: int = 7, sample: int = 200) -> dict:
                "|".join(urllib.parse.quote(d, safe="/.") for d in chunk))
         resp = http.get(url, attempts=3, quiet=True)
         if resp.ok:
-            known |= {norm_doi(w.get("doi")).lower() for w in json.loads(resp.body).get("results") or []}
+            known |= {norm_doi(w.get("doi")).lower() for w in resp.json().get("results") or []}
     missing = [d for d in keys if d not in known]
     return {"days": days, "feed_papers": len(rows), "checked": len(keys), "in_openalex": len(keys) - len(missing),
             "not_yet_in_openalex": len(missing), "lead_share": round(len(missing) / len(keys), 3) if keys else None,
@@ -364,7 +365,7 @@ def find_journal(name: str) -> dict:
     q = urllib.parse.quote(name)
     resp = http.get(f"https://api.openalex.org/sources?search={q}&per_page=1"
                     "&select=id,display_name,homepage_url,ids,type", attempts=3, quiet=True)
-    res = json.loads(resp.body).get("results") if resp.ok else []
+    res = resp.json().get("results") if resp.ok else []
     return res[0] if res else {}
 
 
@@ -391,11 +392,7 @@ def candidates(store: Store, limit: int = 20) -> list[dict]:
 
 # --------------------------------------------------------------------------------------------- CLI
 def _save_user(entry: dict) -> None:
-    path = user_registry()
-    entries = json.loads(path.read_text()) if path.exists() else []
-    entries = [e for e in entries if e["name"] != entry["name"]] + [entry]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(entries, indent=1) + "\n")
+    REGISTRY.add(entry)
 
 
 def _slug(text: str) -> str:
@@ -458,13 +455,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"added {name}: {url}")
         return 0
     if args.cmd == "remove":
-        path = user_registry()
-        entries = json.loads(path.read_text()) if path.exists() else []
-        kept = [e for e in entries if e["name"] != args.name]
-        if len(kept) == len(entries):
-            print(f"{args.name} is not in {path} (built-in feeds cannot be removed)", file=sys.stderr)
+        if not REGISTRY.remove(args.name):
+            print(f"{args.name} is not in {user_registry()} (built-in feeds cannot be removed)", file=sys.stderr)
             return 1
-        path.write_text(json.dumps(kept, indent=1) + "\n")
         return 0
 
     store = Store(args.store)
