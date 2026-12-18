@@ -1,0 +1,115 @@
+[
+ {
+  "name": "arxiv-cs",
+  "kind": "rss",
+  "url": "https://rss.arxiv.org/rss/cs.RO+cs.LG+cs.AI+cs.CV+cs.CL+cs.NE+cs.HC+cs.MA+cs.SY",
+  "venue": "arXiv"
+ },
+ {
+  "name": "arxiv-stat-eess-bio",
+  "kind": "rss",
+  "url": "https://rss.arxiv.org/rss/stat.ML+eess.SY+eess.IV+eess.SP+physics.med-ph+physics.bio-ph+q-bio.NC+q-bio.QM",
+  "venue": "arXiv"
+ },
+ {
+  "name": "hf-daily",
+  "kind": "hf-daily",
+  "url": "https://huggingface.co/api/daily_papers?limit=100",
+  "venue": "arXiv"
+ },
+ {
+  "name": "medrxiv",
+  "kind": "rxiv",
+  "server": "medrxiv",
+  "days": 2,
+  "categories": [
+   "radiology and imaging",
+   "health informatics",
+   "rehabilitation medicine and physical therapy",
+   "surgery",
+   "neurology",
+   "orthopedics",
+   "otolaryngology",
+   "cardiovascular medicine"
+  ]
+ },
+ {
+  "name": "biorxiv",
+  "kind": "rxiv",
+  "server": "biorxiv",
+  "days": 2,
+  "categories": [
+   "bioengineering",
+   "neuroscience",
+   "bioinformatics",
+   "biophysics",
+   "systems biology"
+  ]
+ },
+ {
+  "name": "ieee-ral",
+  "kind": "rss",
+  "url": "https://ieeexplore.ieee.org/rss/TOC7083369.XML",
+  "venue": "IEEE Robotics and Automation Letters"
+ },
+ {
+  "name": "ieee-tro",
+  "kind": "rss",
+  "url": "https://ieeexplore.ieee.org/rss/TOC8860.XML",
+  "venue": "IEEE Transactions on Robotics"
+ },
+ {
+  "name": "ieee-tmrb",
+  "kind": "rss",
+  "url": "https://ieeexplore.ieee.org/rss/TOC8253409.XML",
+  "venue": "IEEE Transactions on Medical Robotics and Bionics"
+ },
+ {
+  "name": "ieee-tmi",
+  "kind": "rss",
+  "url": "https://ieeexplore.ieee.org/rss/TOC42.XML",
+  "venue": "IEEE Transactions on Medical Imaging"
+ },
+ {
+  "name": "science-robotics",
+  "kind": "rss",
+  "url": "https://www.science.org/action/showFeed?type=etoc&feed=rss&jc=scirobotics",
+  "venue": "Science Robotics"
+ },
+ {
+  "name": "nature-mi",
+  "kind": "rss",
+  "url": "https://www.nature.com/natmachintell.rss",
+  "venue": "Nature Machine Intelligence"
+ },
+ {
+  "name": "nature-bme",
+  "kind": "rss",
+  "url": "https://www.nature.com/natbiomedeng.rss",
+  "venue": "Nature Biomedical Engineering"
+ },
+ {
+  "name": "media",
+  "kind": "rss",
+  "url": "https://rss.sciencedirect.com/publication/science/13618415",
+  "venue": "Medical Image Analysis"
+ },
+ {
+  "name": "ijcars",
+  "kind": "crossref-issn",
+  "issn": "1861-6429",
+  "venue": "International Journal of Computer Assisted Radiology and Surgery",
+  "default": false
+ },
+ {
+  "name": "hn",
+  "kind": "hn",
+  "days": 3,
+  "min_points": 5,
+  "hosts": [
+   "arxiv.org",
+   "doi.org",
+   "openreview.net"
+  ]
+ }
+]

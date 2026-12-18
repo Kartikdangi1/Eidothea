@@ -26,12 +26,14 @@ import sys
 import time
 import urllib.parse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 
 from eidothea import http, pagemeta
 from eidothea.discover.run import Progress, Tagger, store_record
 from eidothea.paths import data_dir
+from eidothea.registry import Registry
 from eidothea.store import Store
 
 BUILTIN = Path(__file__).with_name("venues.json")
@@ -41,20 +43,21 @@ KNOWN = [  # host pattern -> (platform, how its paper links look)
     (r"papers\.nips\.cc|proceedings\.neurips\.cc", "neurips", r"/hash/[^/]+-Abstract[^/]*\.html$"),
     (r"aclanthology\.org", "acl", r"^https://aclanthology\.org/\d{4}\.[a-z-]+\.\d+/$"),
     (r"roboticsproceedings\.org", "rss", r"/rss\d+/p\d+\.html$"),
+    (r"papers\.miccai\.org", "miccai", r"^https://papers\.miccai\.org/miccai-\d{4}/\d+-Paper\d+\.html$"),
     (r"openreview\.net", "openreview", ""),
     (r"arxiv\.org", "arxiv", ""),
 ]
 
 
+REGISTRY = Registry(BUILTIN, "venues.json", "venue")
+
+
 def user_registry() -> Path:
-    return data_dir() / "venues.json"
+    return REGISTRY.user_path
 
 
 def registry() -> dict[str, dict]:
-    entries = json.loads(BUILTIN.read_text())
-    if user_registry().exists():
-        entries += json.loads(user_registry().read_text())
-    return {e["name"]: e for e in entries}
+    return REGISTRY.entries()
 
 
 class _Links(HTMLParser):
@@ -123,19 +126,27 @@ def scan(entry: dict, store: Store, *, max_papers: int = 0, run: str = "", progr
         links = links[:max_papers]
     h = {"links": len(links), "parsed": 0, "kept": 0, "added": 0, "empty": 0}
     source = f"venue:{entry['name']}"
-    for n, url in enumerate(links, 1):
-        meta = page(url)
-        if not meta.get("title"):
-            h["empty"] += 1
-            continue
-        meta.setdefault("venue", entry.get("venue", entry["name"]))
-        meta.setdefault("year", entry.get("year"))
-        h["parsed"] += 1
-        kept, added = store_record(store, tagger, meta, source, run, origin=f"venue/{entry['name']}")
-        h["kept"] += kept
-        h["added"] += added
-        if progress and (n % 20 == 0 or n == len(links)):
-            progress.update(source, done=n, total=len(links), **h)
+    # a few pages in flight at once: overlaps response time, while eidothea.http keeps the host's pace
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        metas = pool.map(page, links)
+        for n, meta in enumerate(metas, 1):
+            h = _store_page(entry, meta, store, tagger, source, run, h)
+            if progress and (n % 20 == 0 or n == len(links)):
+                progress.update(source, done=n, total=len(links), **h)
+    return h
+
+
+def _store_page(entry: dict, meta: dict, store: Store, tagger: Tagger, source: str, run: str, h: dict) -> dict:
+    """Tag and store one paper page's metadata; count it in ``h``."""
+    if not meta.get("title"):
+        h["empty"] += 1
+        return h
+    meta.setdefault("venue", entry.get("venue", entry["name"]))
+    meta.setdefault("year", entry.get("year"))
+    h["parsed"] += 1
+    kept, added = store_record(store, tagger, meta, source, run, origin=f"venue/{entry['name']}")
+    h["kept"] += kept
+    h["added"] += added
     return h
 
 
@@ -238,16 +249,23 @@ def main(argv: list[str] | None = None) -> int:
         store = Store(args.store)
         run = "venues-" + time.strftime("%Y%m%d-%H%M%S")
         progress = Progress(args.progress, run)
-        health = {}
-        for name in args.names:
-            if name not in reg:
-                print(f"unknown venue {name!r}; see `eidothea venues list`", file=sys.stderr)
-                return 2
+        unknown = [n for n in args.names if n not in reg]
+        if unknown:
+            print(f"unknown venues {unknown}; see `eidothea venues list`", file=sys.stderr)
+            return 2
+
+        def one(name: str) -> tuple[str, dict]:
             try:
-                health[name] = scan(reg[name], store, max_papers=args.max_papers, run=run, progress=progress)
-            except Exception as exc:  # noqa: BLE001
-                health[name] = {"error": f"{exc.__class__.__name__}: {exc}"}
-            print(f"{name}: {health[name]}", flush=True)
+                return name, scan(reg[name], store, max_papers=args.max_papers, run=run, progress=progress)
+            except Exception as exc:
+                return name, {"error": f"{exc.__class__.__name__}: {exc}"}
+
+        health = {}
+        # venues on different hosts scan at the same time; pages of one host keep that host's pace
+        with ThreadPoolExecutor(max_workers=min(8, len(args.names))) as pool:
+            for name, h in pool.map(one, args.names):
+                health[name] = h
+                print(f"{name}: {h}", flush=True)
         progress.finish(health=health, run_status="FAIL" if all("error" in h for h in health.values()) else "OK",
                         store=store.stats())
     elif args.cmd == "sniff":
@@ -272,40 +290,29 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(s, indent=1))
                 print("no paper-link pattern found: pass --links", file=sys.stderr)
                 return 1
-        entries = json.loads(user_registry().read_text()) if user_registry().exists() else []
-        entries = [x for x in entries if x["name"] != args.name]
-        entries.append({"name": args.name, "url": args.url, "links": links, "venue": args.venue or args.name,
-                        "year": args.year})
-        user_registry().parent.mkdir(parents=True, exist_ok=True)
-        user_registry().write_text(json.dumps(entries, indent=1))
+        REGISTRY.add({"name": args.name, "url": args.url, "links": links, "venue": args.venue or args.name,
+                      "year": args.year})
         print(f"added {args.name}: {links}")
     elif args.cmd == "add-openalex":
         from eidothea.discover.sources import openalex_params
         q = urllib.parse.urlencode({**{k: v for k, v in openalex_params().items() if k != "select"},
                                     "search": args.search, "per-page": 5,
                                     "select": "id,display_name,works_count,type"})
-        hits = json.loads(http.get(f"https://api.openalex.org/sources?{q}").body).get("results") or []
+        hits = http.get(f"https://api.openalex.org/sources?{q}").json().get("results") or []
         if not hits:
             print(f"no OpenAlex venue matches {args.search!r}", file=sys.stderr)
             return 1
         for h in hits:
             print(f"  {h['id'].rsplit('/', 1)[-1]}  {h['works_count']:>7} works  {h['type']:<11} {h['display_name']}")
         best = hits[0]
-        entries = json.loads(user_registry().read_text()) if user_registry().exists() else []
-        entries = [x for x in entries if x["name"] != args.name]
-        entries.append({"name": args.name, "venue": best["display_name"], "year": args.year, "platform": "openalex",
-                        "openalex_source": best["id"].rsplit("/", 1)[-1]})
-        user_registry().parent.mkdir(parents=True, exist_ok=True)
-        user_registry().write_text(json.dumps(entries, indent=1))
+        REGISTRY.add({"name": args.name, "venue": best["display_name"], "year": args.year, "platform": "openalex",
+                      "openalex_source": best["id"].rsplit("/", 1)[-1]})
         print(f"added {args.name}: {best['display_name']} ({args.year or 'all years'}); "
               "pick another id from the list by editing venues.json if the first is wrong")
     elif args.cmd == "remove":
-        entries = json.loads(user_registry().read_text()) if user_registry().exists() else []
-        kept = [x for x in entries if x["name"] != args.name]
-        if len(kept) == len(entries):
+        if not REGISTRY.remove(args.name):
             print(f"{args.name} is not in {user_registry()} (built-in venues cannot be removed)", file=sys.stderr)
             return 1
-        user_registry().write_text(json.dumps(kept, indent=1))
     elif args.cmd == "candidates":
         for c in candidates(Store(args.store), args.limit):
             print(f"  {c['papers']:4d}  {c['venue']}  (e.g. {c['example_doi']})")

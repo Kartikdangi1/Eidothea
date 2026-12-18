@@ -10,11 +10,11 @@ The clinical-imaging group is kept explicit on purpose: a large share of arXiv p
 neuroscience counts honest.
 """
 
-# ruff: noqa: E501  (regex and query tables read better on one line)
+
 
 from __future__ import annotations
 
-import re
+from eidothea.taxonomy.base import tagger
 
 SUBFIELDS: list[tuple[str, str, str, str]] = [
     # --- A. systems and cognitive neuroscience
@@ -137,14 +137,4 @@ SUBFIELDS: list[tuple[str, str, str, str]] = [
 
 # Every pattern is lowercase ASCII (tests/test_taxonomy.py), so the text is lowercased once and
 # matched without re.I, which is ~3x faster over a full harvest.
-_COMPILED = [(i, g, lab, re.compile(rx)) for i, g, lab, rx in SUBFIELDS]
-
-
-def tag(title: str, abstract: str) -> list[str]:
-    text = f"{title} {abstract}".lower()
-    return [i for i, _g, _l, rx in _COMPILED if rx.search(text)]
-
-
-def tag_title(title: str) -> set[str]:
-    """Subfields whose regex matches the title alone (a stronger signal than the abstract)."""
-    return {i for i, _g, _l, rx in _COMPILED if rx.search(title.lower())}
+tag, tag_title = tagger(SUBFIELDS)

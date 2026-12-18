@@ -7,6 +7,9 @@ and ``eidothea robot-map``.
 
 from eidothea.probes.sets.robot_learning import THEMES, TRENDS  # noqa: F401  (same scoring as robot learning)
 
+# Proceedings and journals ``eidothea build humanoid`` scans completely (``eidothea venues list``).
+VENUES = ("corl-2024", "rss-2024", "icra-2025")
+
 PROBES: dict[str, str] = {
     "humanoid_whole_body_control_motion_tracking": '((abs:"humanoid") AND (abs:"whole-body" OR abs:"motion tracking" OR abs:"locomotion") AND (abs:"reinforcement learning" OR abs:"policy"))',
     "humanoid_loco_manipulation_manipulation": '((abs:"humanoid") AND (abs:"manipulation" OR abs:"loco-manipulation" OR abs:"dexterous" OR abs:"bimanual"))',

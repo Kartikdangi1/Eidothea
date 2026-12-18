@@ -5,6 +5,7 @@
 | local         | any          | ``--local DIR`` (bulk downloads)        | HTML, JATS, MECA, TEI, LaTeX or PDF   |
 | s2orc         | any          | ``--s2orc DIR`` (``fetch-s2orc``)        | S2ORC full text, already in sections  |
 | arxiv-html    | arXiv        | nothing                                 | the authors' LaTeX as HTML (best)     |
+|               |              |                                         | (all arXiv content from export.arxiv.org, as arXiv asks) |
 | arxiv-source  | arXiv        | ``pandoc`` installed                    | LaTeX source through pandoc           |
 | pmc           | DOI          | nothing                                 | PubMed Central JATS XML               |
 | core          | DOI or title | ``CORE_API_KEY``                        | CORE full text (plain)                |
@@ -21,7 +22,6 @@ from __future__ import annotations
 import gzip
 import io
 import json
-import os
 import re
 import shutil
 import urllib.parse
@@ -29,7 +29,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from eidothea import http
+from eidothea import config, http
 from eidothea.fulltext import parsers, pdf
 from eidothea.fulltext.document import Document, from_markdown, safe_name
 
@@ -203,7 +203,7 @@ class ArxivHtmlSource(Source):
         return bool(paper.arxiv)
 
     def fetch(self, paper: Paper) -> Document | None:
-        resp = http.get(f"https://arxiv.org/html/{paper.arxiv}", attempts=4, quiet=True)
+        resp = http.get(f"https://export.arxiv.org/html/{paper.arxiv}", attempts=4, quiet=True)
         if not resp.ok or b"ltx_document" not in resp.body:
             return None
         return parsers.latexml_html(paper.id, resp.text())
@@ -219,7 +219,7 @@ class ArxivSourceSource(Source):
         return bool(paper.arxiv)
 
     def fetch(self, paper: Paper) -> Document | None:
-        resp = http.get(f"https://arxiv.org/e-print/{paper.arxiv}", attempts=4, quiet=True)
+        resp = http.get(f"https://export.arxiv.org/src/{paper.arxiv}", attempts=4, quiet=True)
         return parsers.latex_source(paper.id, resp.body) if resp.ok else None
 
 
@@ -233,7 +233,7 @@ class ArxivPdfSource(Source):
         return bool(paper.arxiv)
 
     def fetch(self, paper: Paper) -> Document | None:
-        resp = http.get(f"https://arxiv.org/pdf/{paper.arxiv}", attempts=4, quiet=True)
+        resp = http.get(f"https://export.arxiv.org/pdf/{paper.arxiv}", attempts=4, quiet=True)
         return pdf.parse(paper.id, resp.body, source=self.name) if resp.ok and resp.body[:4] == b"%PDF" else None
 
 
@@ -253,7 +253,7 @@ class PmcSource(Source):
                         "&resultType=lite", attempts=3, quiet=True)
         if not resp.ok:
             return None
-        hits = json.loads(resp.body).get("resultList", {}).get("result", [])
+        hits = resp.json().get("resultList", {}).get("result", [])
         pmcid = next((h.get("pmcid") for h in hits if h.get("pmcid")), "")
         if not pmcid:
             return None
@@ -270,7 +270,7 @@ class CoreSource(Source):
     name, needs = "core", "CORE_API_KEY (free from core.ac.uk)"
 
     def available(self) -> tuple[bool, str]:
-        return (True, "") if os.environ.get("CORE_API_KEY") else (False, "CORE_API_KEY not set")
+        return (True, "") if config.has("CORE_API_KEY") else (False, "CORE_API_KEY not set")
 
     def fetch(self, paper: Paper) -> Document | None:
         if paper.doi_or_id:
@@ -280,10 +280,10 @@ class CoreSource(Source):
         else:
             return None
         resp = http.get(f"https://api.core.ac.uk/v3/search/works?q={urllib.parse.quote(q)}&limit=1",
-                        headers={"Authorization": f"Bearer {os.environ['CORE_API_KEY']}"}, attempts=3, quiet=True)
+                        headers={"Authorization": f"Bearer {config.get('CORE_API_KEY')}"}, attempts=3, quiet=True)
         if not resp.ok:
             return None
-        results = json.loads(resp.body).get("results") or []
+        results = resp.json().get("results") or []
         text = (results[0].get("fullText") or "") if results else ""
         if len(text) < 2000:
             return None
@@ -291,6 +291,7 @@ class CoreSource(Source):
 
 
 def _pdf_from(url: str, paper: Paper, source: str) -> Document | None:
+    url = re.sub(r"^https?://(www\.)?arxiv\.org/", "https://export.arxiv.org/", url)   # arXiv's host for programs
     resp = http.get(url, attempts=3, quiet=True, timeout=180)
     if not resp.ok or resp.body[:4] != b"%PDF":
         return None
@@ -303,7 +304,7 @@ class UnpaywallSource(Source):
     name, needs = "unpaywall", "EIDOTHEA_CONTACT with an email address, and a PDF converter"
 
     def available(self) -> tuple[bool, str]:
-        if "@" not in os.environ.get("EIDOTHEA_CONTACT", ""):
+        if not config.contact_email():
             return False, "EIDOTHEA_CONTACT has no email address"
         return _pdf_ready()
 
@@ -311,12 +312,12 @@ class UnpaywallSource(Source):
         return bool(paper.doi_or_id) and not paper.arxiv
 
     def fetch(self, paper: Paper) -> Document | None:
-        email = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", os.environ["EIDOTHEA_CONTACT"]).group(0)
+        email = config.contact_email()
         resp = http.get(f"https://api.unpaywall.org/v2/{urllib.parse.quote(paper.doi_or_id)}?email={email}",
                         attempts=3, quiet=True)
         if not resp.ok:
             return None
-        rec = json.loads(resp.body)
+        rec = resp.json()
         for loc in [rec.get("best_oa_location") or {}, *(rec.get("oa_locations") or [])]:
             if loc.get("url_for_pdf"):
                 doc = _pdf_from(loc["url_for_pdf"], paper, self.name)
@@ -335,17 +336,19 @@ class SemanticScholarPdfSource(Source):
         ref = f"arXiv:{paper.arxiv}" if paper.arxiv else f"DOI:{paper.doi_or_id}" if paper.doi_or_id else ""
         if not ref:
             return None
-        headers = {"x-api-key": os.environ["S2_API_KEY"]} if os.environ.get("S2_API_KEY") else {}
+        headers = config.s2_headers()
         resp = http.get(f"https://api.semanticscholar.org/graph/v1/paper/{ref}?fields=openAccessPdf",
                         headers=headers, attempts=3, quiet=True)
         if not resp.ok:
             return None
-        url = ((json.loads(resp.body).get("openAccessPdf") or {}).get("url") or "")
-        if not url or "arxiv.org" in url:   # arXiv PDFs are arxiv-pdf's job, at arXiv's pace
+        url = ((resp.json().get("openAccessPdf") or {}).get("url") or "")
+        if not url or "arxiv.org" in url:   # arXiv PDFs are arxiv-pdf's job
             return None
         return _pdf_from(url, paper, self.name)
 
 
 def default_chain(local: list[str], s2orc_dir: str | None) -> list[Source]:
+    from eidothea.fulltext.free_versions import ArxivTitleSource, GitHubSource, OpenAlexFreeSource
     return [LocalSource(local), S2orcSource(s2orc_dir), ArxivHtmlSource(), ArxivSourceSource(), PmcSource(),
-            CoreSource(), UnpaywallSource(), SemanticScholarPdfSource(), ArxivPdfSource()]
+            ArxivTitleSource(), OpenAlexFreeSource(), CoreSource(), UnpaywallSource(), SemanticScholarPdfSource(),
+            GitHubSource(), ArxivPdfSource()]

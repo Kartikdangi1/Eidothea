@@ -14,14 +14,12 @@ command for fresh ones. Licence: ODC-By 1.0, with each paper under its own licen
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import subprocess
 import sys
 import urllib.parse
 from pathlib import Path
 
-from eidothea import http
+from eidothea import config, http
 
 API = "https://api.semanticscholar.org/datasets/v1"
 
@@ -34,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dataset", default="s2orc", help="dataset name (default: s2orc)")
     ap.add_argument("--max-files", type=int, default=0, help="download at most this many shards (0 = all)")
     args = ap.parse_args(argv)
-    key = os.environ.get("S2_API_KEY")
+    key = config.get("S2_API_KEY")
     if not key:
         print("S2_API_KEY is not set: request a free key at https://www.semanticscholar.org/product/api",
               file=sys.stderr)
@@ -43,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     if not resp.ok:
         print(f"Semantic Scholar answered http {resp.status}: {resp.text()[:200]}", file=sys.stderr)
         return 1
-    files = json.loads(resp.body).get("files") or []
+    files = resp.json().get("files") or []
     if args.max_files:
         files = files[:args.max_files]
     out = Path(args.out)

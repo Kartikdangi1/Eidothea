@@ -4,9 +4,14 @@ Probes for ``eidothea scan-arxiv-recent --set robot_learning`` (every new paper,
 ``scan-arxiv-topics`` (counts and the most relevant papers). They follow flow-matching and diffusion
 policies, action chunking for long-horizon RL, offline-to-online RL with demonstrations, the LIBERO
 benchmark, vision-language-action models, human-in-the-loop RL, quantized and efficient policies,
-training pipelines, pretrained world models, skill chaining, test-time selection and real-world RL.
+training pipelines, pretrained world models, skill chaining, test-time selection, real-world RL,
+affordance learning, and neural feature fields (NeRF, Gaussian splatting, descriptor and semantic
+fields) as scene representations for robots.
 Humanoid robots have their own set (``humanoid``).
 """
+
+# Proceedings and journals ``eidothea build robot_learning`` scans completely (``eidothea venues list``).
+VENUES = ("corl-2024", "corl-2023", "rss-2024", "rss-2023", "icra-2025")
 
 PROBES: dict[str, str] = {
     "flow_matching_diffusion_policies_manipulation": '((abs:"flow matching" OR abs:"diffusion policy" OR abs:"rectified flow") AND (abs:"robot" OR abs:"manipulation" OR abs:"robotic") AND (abs:"policy" OR abs:"imitation learning" OR abs:"reinforcement learning"))',
@@ -21,6 +26,8 @@ PROBES: dict[str, str] = {
     "skill_chaining_sequential_subtask_policies": '((abs:"skill chaining" OR abs:"skill sequencing" OR abs:"subtask" OR abs:"stage-wise") AND (abs:"reinforcement learning" OR abs:"policy") AND (abs:"manipulation" OR abs:"robot"))',
     "best_of_n_critic_selection_test_time_steering": '((abs:"best-of-N" OR abs:"test-time" OR abs:"value-guided" OR abs:"Q-guided") AND (abs:"flow" OR abs:"diffusion") AND (abs:"policy" OR abs:"robot"))',
     "real_world_robot_rl_residual_finetuning": '((abs:"real-world reinforcement learning" OR abs:"residual reinforcement learning" OR abs:"real-world RL") AND (abs:"robot" OR abs:"manipulation"))',
+    "affordance_learning_manipulation": '((abs:affordance* OR abs:"actionable part*" OR abs:"interaction point*" OR abs:"contact point*") AND (abs:robot* OR abs:manipulat* OR abs:grasp* OR abs:gripper* OR abs:bimanual OR abs:"dual-arm" OR abs:"articulated object*"))',
+    "neural_feature_fields_robotics": '((abs:"neural field*" OR abs:"feature field*" OR abs:"descriptor field*" OR abs:"semantic field*" OR abs:"radiance field*" OR abs:NeRF OR abs:"Gaussian splatting" OR abs:"3D Gaussian*" OR abs:"implicit neural representation*" OR abs:"signed distance field*") AND (abs:robot* OR abs:manipulat* OR abs:grasp* OR abs:navigation OR abs:policy OR abs:policies))',
 }
 
 # Reading-priority score for ``build-catalog``: (regex over lowercased title + abstract, weight, theme).

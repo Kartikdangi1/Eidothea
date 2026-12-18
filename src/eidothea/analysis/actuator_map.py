@@ -25,9 +25,9 @@ from concurrent.futures import ProcessPoolExecutor
 from itertools import islice
 from pathlib import Path
 
-from eidothea.taxonomy.actuator_taxonomy import SUBFIELDS  # noqa: E402
-from eidothea.analysis.body_map import CUES, NUMBER, tldr  # noqa: E402
 from eidothea import dates
+from eidothea.analysis.body_map import CUES, NUMBER, tldr
+from eidothea.taxonomy.actuator_taxonomy import SUBFIELDS
 
 RECENT = dates.months_ago(6)  # papers from the last six months get a small reading-priority bonus
 
@@ -181,7 +181,7 @@ def main() -> int:
     (out / "actuator_tables.md").write_text("\n".join(md) + "\n")
     (out / "counts.json").write_text(json.dumps(summary, indent=1))
     print(f"scanned {total}, actuator papers {core}")
-    for sid, group, label, _ in SUBFIELDS:
+    for sid, _group, _label, _ in SUBFIELDS:
         print(f"{sid:16s} {counts[sid]:5d}  " + " ".join(f"{per_year[sid].get(y, 0):4d}" for y in years))
     return 0
 

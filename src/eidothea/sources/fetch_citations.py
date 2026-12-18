@@ -14,11 +14,10 @@ import argparse
 import csv
 import gzip
 import json
-import os
 import sys
 from pathlib import Path
 
-from eidothea import http
+from eidothea import config, http
 
 URL = "https://api.semanticscholar.org/graph/v1/paper/batch?fields=citationCount,influentialCitationCount"
 CHUNK = 500
@@ -27,11 +26,10 @@ CHUNK = 500
 def post(ids: list[str]) -> list[dict | None]:
     payload = json.dumps({"ids": [f"ARXIV:{i}" for i in ids]}).encode()
     headers = {"Content-Type": "application/json"}
-    if os.environ.get("S2_API_KEY"):
-        headers["x-api-key"] = os.environ["S2_API_KEY"]
+    headers.update(config.s2_headers())
     resp = http.request(URL, method="POST", headers=headers, data=payload, attempts=14)
     if resp.ok:
-        return json.loads(resp.body)
+        return resp.json()
     raise RuntimeError("giving up")
 
 
@@ -40,8 +38,8 @@ def main() -> int:
     ap.add_argument("catalog")
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-created", default="9999-12-31", help="YYYY-MM-DD: skip papers created after this (default: none)")
-    ap.add_argument("--primary", default="cs.RO", help="only papers whose primary category matches; '' for all")  # noqa: E501
-    ap.add_argument("--skip", default=None, help="citations.tsv from an earlier run; its ids are not requested again")  # noqa: E501
+    ap.add_argument("--primary", default="cs.RO", help="only papers whose primary category matches; '' for all")
+    ap.add_argument("--skip", default=None, help="citations.tsv from an earlier run; its ids are not requested again")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -63,13 +61,13 @@ def main() -> int:
         batch = ids[n:n + CHUNK]
         res = post(batch)
         fp.write_text(json.dumps([[i, r] for i, r in zip(batch, res, strict=True)]))
-        print(f"chunk {n // CHUNK + 1}: {sum(1 for r in res if r)} found of {len(batch)}", flush=True)  # noqa: E501
+        print(f"chunk {n // CHUNK + 1}: {sum(1 for r in res if r)} found of {len(batch)}", flush=True)
     with open(out / "citations.tsv", "w") as g:
         g.write("id\tcitations\tinfluential\n")
         for fp in sorted(out.glob("chunk_*.json")):
             for i, r in json.loads(fp.read_text()):
                 if r:
-                    g.write(f"{i}\t{r.get('citationCount', 0)}\t{r.get('influentialCitationCount', 0)}\n")  # noqa: E501
+                    g.write(f"{i}\t{r.get('citationCount', 0)}\t{r.get('influentialCitationCount', 0)}\n")
     print("wrote", out / "citations.tsv")
     return 0
 

@@ -163,7 +163,7 @@ def main_ingest(argv: list[str] | None = None) -> int:
             print(f"  not found: {item}")
             failed += 1
             continue
-        kept, added = store_record(store, tagger, rec, "ingest", run, origin=args.tag)
+        _kept, added = store_record(store, tagger, rec, "ingest", run, origin=args.tag)
         pid = store.find(rec) or store.resolve(item)
         print(f"  {'added' if added else 'merged'}: {rec['title'][:80]}  -> {store.get(pid)['id'] if pid else '?'}")
     return 1 if failed == len(args.items) else 0

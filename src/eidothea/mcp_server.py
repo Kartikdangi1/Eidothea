@@ -29,7 +29,7 @@ import sys
 import time
 from pathlib import Path
 
-from eidothea import __version__, taxonomy
+from eidothea import __version__, config, taxonomy
 from eidothea.fulltext.document import Document, path_for
 from eidothea.paths import data_dir
 from eidothea.probes import sets
@@ -49,7 +49,9 @@ coverage, fetches full texts and writes summaries whose every claim is checked a
 
 How to work:
 1. overview() first: store size, which sources and keys are on, recent jobs.
-2. Find papers: discover(set=...) runs a probe set across arXiv, OpenAlex, Semantic Scholar and Europe PMC;
+2. Find papers: build(set=...) does a whole field in one job (discover, snowball, venues, feeds, catalog).
+   Or stage by stage: discover(set=...) runs a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC,
+   OpenReview and preprint servers; feeds_scan() reads today's papers before the indexes have them;
    snowball(set=...) follows citations of the set's top papers (this finds what keywords miss);
    scan_venues([...]) reads whole proceedings. These are background jobs: call job_status(job_id) every
    minute or so, not in a tight loop.
@@ -63,7 +65,8 @@ How to work:
 
 _SERVER_STARTED = time.time()
 _JOBS: dict[str, subprocess.Popen] = {}
-_LONG = {"discover", "snowball", "venues", "fetch-fulltext", "summarize", "recall", "ingest"}
+_LONG = {"build", "discover", "snowball", "recommend", "enrich", "venues", "feeds", "fetch-fulltext", "summarize",
+         "recall", "ingest", "semantic"}
 
 
 def quiet(fn):
@@ -75,7 +78,7 @@ def quiet(fn):
                 return fn(*args, **kwargs)
             except ToolError:
                 raise
-            except Exception as exc:  # noqa: BLE001 - becomes a readable tool error
+            except Exception as exc:
                 raise ToolError(f"{exc.__class__.__name__}: {exc}") from exc
     return wrapper
 
@@ -197,8 +200,7 @@ def build() -> FastMCP:
                                   for n, cls in dsrc.ALL.items()},
             "fulltext_sources": {s.name: s.available()[0] for s in default_chain([], None)},
             "model_summaries": llm.available()[0],
-            "keys_set": [k for k in ("S2_API_KEY", "OPENALEX_API_KEY", "CORE_API_KEY", "SERPAPI_KEY",
-                                     "EIDOTHEA_LLM_URL", "EIDOTHEA_CONTACT") if os.environ.get(k)],
+            "settings_set": [c["name"] for c in config.status() if c["set"]],
             "venues": len(registry()), "recall_sets": recall_sets,
             "recent_jobs": [p.stem for p in sorted(jobs_dir().glob("*.json"), reverse=True)
                             if not p.name.endswith(".progress.json")][:5],
@@ -388,6 +390,17 @@ def build() -> FastMCP:
 
     @mcp.tool
     @quiet
+    def find_free(ids: list[str], github: bool = True) -> dict:
+        """Legal free versions of paywalled papers (DOIs): the arXiv preprint, free-to-read publisher PDFs,
+        repository and conference copies, author pages, the authors' GitHub repos. Up to 5 ids; nothing is
+        downloaded. Shadow libraries are never used."""
+        from eidothea.fulltext.free_versions import find_free as ff
+        if len(ids) > 5:
+            raise ToolError("at most 5 ids per call; fetch_fulltext tries these routes for any number of papers")
+        return {"papers": [ff(i, github=github) for i in ids]}
+
+    @mcp.tool
+    @quiet
     def summarize(ids: list[str] | None = None, mode: str = "auto", workers: int = 8) -> dict:
         """Background job: evidence cards, and verified model summaries when a model server is configured
         (mode auto | card | model). Runs on fetched full texts."""
@@ -429,6 +442,94 @@ def build() -> FastMCP:
         r["misses"] = r["misses"][:15]
         r["by_year"] = dict(list(r["by_year"].items())[:12])
         return r
+
+    @mcp.tool
+    @quiet
+    def build(set: str, start: str = "", fulltext: int = 0, summarize: bool = False,
+              skip: list[str] | None = None) -> dict:
+        """Background job: a whole field in one go (discover, snowball, venues, feeds, ranked catalog; full
+        texts of the `fulltext` most cited and summaries on request). `start` is YYYY-MM; `skip` leaves stages
+        out (discover, snowball, venues, feeds, catalog). Poll job_status; the log ends with a stage table."""
+        args = [set] + (["--from", start] if start else []) + (["--fulltext", str(fulltext)] if fulltext else [])
+        args += (["--summarize"] if summarize else []) + (["--skip", *skip] if skip else [])
+        return start_job("build", args)
+
+    @mcp.tool
+    @quiet
+    def recommend(set: str, seeds: int = 50) -> dict:
+        """Background job: Semantic Scholar's recommendations for the set's most cited papers (finds work that
+        neither cites nor is cited by them); kept when they match a probe."""
+        return start_job("recommend", ["--set", set, "--seeds", str(seeds)])
+
+    @mcp.tool
+    @quiet
+    def enrich(tag: str = "", only: list[str] | None = None, limit: int = 200) -> dict:
+        """Background job: fill missing abstracts (Semantic Scholar; IEEE/Springer with keys), Hugging Face
+        models/datasets per arXiv paper, GitHub stars. `only`: abstracts, artifacts, stars."""
+        return start_job("enrich", (["--tag", tag] if tag else []) + (["--only", *only] if only else []) +
+                         ["--limit", str(limit)])
+
+    @mcp.tool
+    @quiet
+    def find_missed(tag: str, top: int = 30) -> dict:
+        """Papers already in the store that read like `tag`'s field but matched none of its probes: candidates
+        for a new probe or a manual look. Uses embeddings when installed, else TF-IDF."""
+        from eidothea import api
+        r = api.find_missed(_store(), tag, top=top)
+        return {k: r[k] for k in ("tag", "backend", "profile", "scored")} | {"papers": r["papers"]}
+
+    @mcp.tool
+    @quiet
+    def similar_papers(paper_id: str, top: int = 15) -> dict:
+        """Papers in the store most like one paper (by meaning)."""
+        from eidothea import api
+        try:
+            return api.similar(_store(), paper_id, top=top)
+        except KeyError as e:
+            raise ToolError(str(e)) from None
+
+    @mcp.tool
+    @quiet
+    def trending(tag: str = "", days: int = 30, top: int = 20) -> dict:
+        """Recent papers ranked by attention: Hacker News points, Hugging Face upvotes and downloads,
+        Bluesky likes, GitHub stars (from feeds_scan and enrich)."""
+        from eidothea import api
+        return {"papers": api.trending(_store(), tag, days=days, top=top)}
+
+    @mcp.tool
+    @quiet
+    def ask(question: str, tag: str = "", top: int = 8) -> dict:
+        """Answer a question from the papers: the best passages of their full texts (or abstracts), and, with
+        a model server set, an answer whose every quote is checked against its paper (`verified`)."""
+        from eidothea import api
+        r = api.ask(_store(), question, tag=tag, top=top)
+        for p in r["passages"]:
+            p["text"] = p["text"][:1200]
+        return r
+
+    @mcp.tool
+    @quiet
+    def doctor() -> dict:
+        """What is configured: every setting (set or not; secret values never shown) and what it unlocks,
+        sources and what they need, model tier, MCP, store."""
+        from eidothea.pipeline import doctor as run
+        return run()
+
+    @mcp.tool
+    @quiet
+    def feeds_scan(names: list[str] | None = None, keep_all: bool = False) -> dict:
+        """Background job: read the early-discovery feeds (arXiv daily RSS, Hugging Face daily papers,
+        bioRxiv/medRxiv, journal early-access tables of contents) and store the papers that match a probe.
+        Papers appear here days before OpenAlex or Semantic Scholar index them."""
+        return start_job("feeds", ["scan", *(names or [])] + (["--keep-all"] if keep_all else []))
+
+    @mcp.tool
+    @quiet
+    def watch(since: str = "", tag: str = "", limit: int = 60, peek: bool = False) -> dict:
+        """Papers new to the store since the previous watch (or ISO time `since`), grouped by probe; `tag`
+        narrows to one set or probe (e.g. medical_robotics). Moves the watch mark unless `peek`."""
+        from eidothea.discover.feeds import watch as w
+        return w(_store(), since=since, tag=tag, limit=limit, remember=not peek)
 
     @mcp.tool
     @quiet

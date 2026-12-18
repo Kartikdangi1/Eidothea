@@ -24,6 +24,7 @@ import time
 import unicodedata
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from eidothea.paths import data_dir
 
@@ -43,6 +44,10 @@ CREATE TABLE IF NOT EXISTS seen (
     PRIMARY KEY (pid, source, tag)
 );
 CREATE INDEX IF NOT EXISTS seen_tag ON seen(tag);
+CREATE TABLE IF NOT EXISTS signals (
+    pid INTEGER NOT NULL, kind TEXT NOT NULL, value REAL, url TEXT NOT NULL DEFAULT '', at TEXT,
+    PRIMARY KEY (pid, kind, url)
+);
 """
 
 FIELDS = ("title", "year", "date", "venue", "type", "doi", "arxiv", "openalex", "s2", "pmid", "authors",
@@ -102,15 +107,24 @@ def title_block(ntitle: str) -> str:
     return " ".join(words[:2])
 
 
+def _author_name(a) -> str:
+    if isinstance(a, dict):
+        a = a.get("name") or a.get("fullName") or a.get("display_name") or \
+            " ".join(str(a.get(k) or "") for k in ("given", "family")).strip()
+    return str(a or "").strip()
+
+
 def clean_record(rec: dict) -> dict:
     """A record from any source, with identifiers normalized and types fixed."""
-    r = {k: rec.get(k) for k in FIELDS if rec.get(k) not in (None, "", [], {})}
+    r: dict[str, Any] = {k: rec.get(k) for k in FIELDS if rec.get(k) not in (None, "", [], {})}
     doi = norm_doi(r.get("doi"))
     arx = norm_arxiv(r.get("arxiv")) or arxiv_from_doi(doi)
     r["doi"], r["arxiv"] = doi, arx
     r["openalex"] = norm_openalex(r.get("openalex"))
     if isinstance(r.get("authors"), str):
         r["authors"] = [a.strip() for a in re.split(r"\s+and\s+|;", r["authors"]) if a.strip()]
+    if isinstance(r.get("authors"), list):  # some APIs give {"name": ...} or {"given": ..., "family": ...}
+        r["authors"] = [n for n in (_author_name(a) for a in r["authors"]) if n]
     if r.get("year") not in (None, ""):
         try:
             r["year"] = int(str(r["year"])[:4])
@@ -168,6 +182,7 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=NORMAL")   # safe with WAL, much faster commits
         self.lock = threading.RLock()
 
     def close(self) -> None:
@@ -230,7 +245,7 @@ class Store:
                     self.db.execute("INSERT INTO blocks VALUES (?, ?)", (title_block(cols["ntitle"]), pid))
             else:
                 row = dict(self.db.execute("SELECT * FROM papers WHERE pid=?", (pid,)).fetchone())
-                updates = {}
+                updates: dict[str, Any] = {}
                 for k in FIELDS:
                     new = r.get(k)
                     if new in (None, "", []):
@@ -254,7 +269,19 @@ class Store:
             for a in aliases_of(r):
                 self.db.execute("INSERT OR IGNORE INTO aliases VALUES (?, ?)", (a, pid))
             self.db.execute("INSERT OR IGNORE INTO seen VALUES (?, ?, ?, ?, ?)", (pid, source, tag, run, now))
+        assert pid is not None
         return pid, created
+
+    def signal(self, pid: int, kind: str, value: float, url: str = "") -> None:
+        """Record attention a paper got (``hn_points``, ``bsky_likes``, ``hf_upvotes``, ``hf_downloads``, ...);
+        the latest value per (paper, kind, url) is kept."""
+        with self.lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO signals VALUES (?, ?, ?, ?, ?)",
+                            (pid, kind, float(value or 0), url, time.strftime("%Y-%m-%dT%H:%M:%S")))
+
+    def signals(self, pid: int) -> list[dict]:
+        return [dict(r) for r in self.db.execute("SELECT kind, value, url, at FROM signals WHERE pid=? ORDER BY kind",
+                                                  (pid,))]
 
     def tag(self, pid: int, source: str, tag: str, run: str = "") -> None:
         with self.lock, self.db:
@@ -266,13 +293,18 @@ class Store:
         row = self.db.execute("SELECT * FROM papers WHERE pid=?", (pid,)).fetchone()
         return _row(row) if row else None
 
+    def get_many(self, ids: list[str]) -> list[dict]:
+        """Papers for ids in any form (arXiv id, DOI, URL, ``pid:N``), in order; unknown ids are skipped."""
+        rows = (self.get(pid) for pid in (self.resolve(i) for i in ids) if pid is not None)
+        return [r for r in rows if r]
+
     def sightings(self, pid: int) -> list[dict]:
         return [dict(r) for r in self.db.execute("SELECT source, tag, run, at FROM seen WHERE pid=? ORDER BY at",
                                                   (pid,))]
 
     def papers(self, *, tag: str = "", source: str = "", query: str = "", year_from: int = 0, year_to: int = 0,
                limit: int = 0, order: str = "cited") -> list[dict]:
-        sql, args = "SELECT * FROM papers p WHERE 1=1", []
+        sql, args = "SELECT * FROM papers p WHERE 1=1", list[object]()
         if tag:
             sql += " AND pid IN (SELECT pid FROM seen WHERE tag=? OR tag LIKE ?)"
             args += [tag, f"{tag}/%"]

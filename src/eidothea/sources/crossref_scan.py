@@ -11,10 +11,10 @@ with the query, then ranked by citations.
 """
 
 import re
-import time
 import urllib.parse
-import urllib.request
-import json
+
+from eidothea import config, http
+
 Q = {
  "roller_screw": ["planetary roller screw load distribution efficiency", "planetary roller screw electromechanical actuator", "roller screw linear actuator legged robot humanoid", "ball screw actuator humanoid knee"],
  "strain_wave": ["strain wave gear flexspline fatigue", "harmonic drive torsional stiffness hysteresis kinematic error", "harmonic drive efficiency friction model robot joint", "strain wave gear tooth profile design"],
@@ -40,14 +40,11 @@ Q = {
 def get(q):
     url = "https://api.crossref.org/works?" + urllib.parse.urlencode({
         "query.bibliographic": q, "rows": 25, "filter": "type:journal-article,from-pub-date:2012-01-01",
-        "select": "DOI,title,container-title,issued,is-referenced-by-count,author,abstract,publisher"})
-    for a in range(4):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "actuator-lit-scan/1.0"}), timeout=40) as r:
-                return json.load(r)["message"]["items"]
-        except Exception:
-            time.sleep(2 * (a + 1))
-    return []
+        "select": "DOI,title,container-title,issued,is-referenced-by-count,author,abstract,publisher",
+        **({"mailto": config.contact_email()} if config.contact_email() else {})})
+    resp = http.get(url, attempts=4, timeout=40, quiet=True)
+    return resp.json()["message"]["items"] if resp.ok else []
+
 
 GOOD = re.compile(r"mechatronic|industrial electronics|magnetics|energy conversion|robotics|mechanism and machine|mechanical design|power electronics|"
                   r"industry applications|automation science|access|machine|actuator|sensors|tribology|wear|gear|bearing|mechanics|machines|actuators", re.I)
@@ -71,7 +68,6 @@ def main() -> int:
                 if it.get("DOI") in seen or not year or year < 2013 or len(qw & tw) < 2 or not GOOD.search(venue):
                     continue
                 seen[it["DOI"]] = (topic, year, venue, it.get("is-referenced-by-count", 0), it["DOI"], title)
-            time.sleep(0.3)
         rows += sorted(seen.values(), key=lambda r: -r[3])[:args.per_topic]
     with open(args.out, "w") as f:
         f.write("topic\tyear\tvenue\tcitations\tdoi\ttitle\n")

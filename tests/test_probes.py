@@ -30,7 +30,7 @@ def test_probe_names_are_unique_across_sets():
 
 def test_windows_cover_the_range():
     w = dates.windows("2024-10", "2026-09")
-    assert [x[0] for x in w][0] == "2024-10 to 2025-03" and w[-1][2] == "2026-09" and len(w) == 4
+    assert next(x[0] for x in w) == "2024-10 to 2025-03" and w[-1][2] == "2026-09" and len(w) == 4
     assert dates.windows("2025-01", "2025-02") == [("2025-01 to 2025-02", "2025-01", "2025-02")]
     assert dates.shift("2025-01", -1) == "2024-12" and dates.arxiv_range("2024-02", "2024-02") == ("202402010000", "202402292359")
 

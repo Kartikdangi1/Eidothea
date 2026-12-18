@@ -14,11 +14,12 @@ the same paper and model give the same kind of answer every time (temperature 0)
 from __future__ import annotations
 
 import json
-import os
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from eidothea import config as settings
 
 FIELDS = {
     "one_line": "the paper's main finding in one sentence",
@@ -50,9 +51,9 @@ def prompt(title: str, text: str, truncated: bool) -> str:
 
 
 def config() -> dict:
-    return {"url": os.environ.get("EIDOTHEA_LLM_URL", "").rstrip("/"),
-            "model": os.environ.get("EIDOTHEA_LLM_MODEL", ""),
-            "key": os.environ.get("EIDOTHEA_LLM_KEY", "")}
+    return {"url": settings.get("EIDOTHEA_LLM_URL").rstrip("/"),
+            "model": settings.get("EIDOTHEA_LLM_MODEL"),
+            "key": settings.get("EIDOTHEA_LLM_KEY")}
 
 
 def available() -> tuple[bool, str]:
@@ -98,6 +99,23 @@ def parse_json(text: str) -> dict:
             if depth == 0:
                 return json.loads(text[start:i + 1])
     raise ValueError("no JSON object in the model's answer")
+
+
+def chat_json(system: str, user: str, *, timeout: float = 600, max_tokens: int = 2000) -> tuple[dict, str]:
+    """One JSON answer from the configured model server: ``(parsed object, model name)``. Raises on failure."""
+    c = config()
+    payload = {"model": c["model"], "messages": [{"role": "system", "content": system},
+                                                 {"role": "user", "content": user}],
+               "temperature": 0, "max_tokens": max_tokens, "response_format": {"type": "json_object"}}
+    url = f"{c['url']}/chat/completions"
+    try:
+        resp = _post(url, payload, c["key"], timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 400:
+            raise
+        payload.pop("response_format")            # servers without JSON mode
+        resp = _post(url, payload, c["key"], timeout)
+    return parse_json(resp["choices"][0]["message"]["content"]), resp.get("model", c["model"])
 
 
 def summarize(title: str, text: str, *, max_chars: int = 60000, timeout: float = 600,

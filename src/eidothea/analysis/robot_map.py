@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import gzip
-from eidothea.taxonomy import load as load_taxonomy
 import json
 import os
 import re
@@ -35,8 +34,9 @@ from concurrent.futures import ProcessPoolExecutor
 from itertools import islice
 from pathlib import Path
 
-from eidothea.analysis.body_map import CUES, NUMBER, tldr  # noqa: E402
 from eidothea import dates
+from eidothea.analysis.body_map import CUES, NUMBER, tldr
+from eidothea.taxonomy import load as load_taxonomy
 
 RECENT = dates.months_ago(6)  # papers from the last six months get a small reading-priority bonus
 
@@ -224,7 +224,7 @@ def main() -> int:
             for sc, pid, month, title, abstract, cats, code, sv in ranked[:args.keep]:
                 rows.append("\t".join([g, sid, pid, month, cats, f"{sc:.1f}", code, "1" if sv else "",
                                        title.replace("\t", " "), tldr(abstract).replace("\t", " ")]))
-            for sc, pid, month, title, abstract, cats, code, sv in [t for t in ranked if t[6]][:12]:
+            for sc, pid, month, title, _abstract, _cats, code, _sv in [t for t in ranked if t[6]][:12]:
                 code_rows.append("\t".join([g, sid, pid, month, f"{sc:.1f}", code, title.replace("\t", " ")]))
             for t in surveys:
                 survey_rows.append("\t".join([g, sid, t[1], t[2], t[5], t[3].replace("\t", " ")]))

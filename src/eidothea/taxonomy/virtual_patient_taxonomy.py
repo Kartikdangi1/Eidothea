@@ -8,7 +8,7 @@ patient engine, voice, embodiment, feedback, evaluation, adaptation and clinical
 
 from __future__ import annotations
 
-import re
+from eidothea.taxonomy.base import tagger
 
 _LLM = r"(llm|language model|gpt)"
 
@@ -86,14 +86,4 @@ SUBFIELDS: list[tuple[str, str, str, str]] = [
      _LLM + r".{0,60}(medical|clinical|health|patient)|(medical|clinical) " + _LLM),
 ]
 
-_COMPILED = [(i, g, lab, re.compile(rx)) for i, g, lab, rx in SUBFIELDS]
-
-
-def tag(title: str, abstract: str) -> list[str]:
-    text = f"{title} {abstract}".lower()
-    return [i for i, _g, _l, rx in _COMPILED if rx.search(text)]
-
-
-def tag_title(title: str) -> set[str]:
-    """Subfields whose regex matches the title alone (a stronger signal than the abstract)."""
-    return {i for i, _g, _l, rx in _COMPILED if rx.search(title.lower())}
+tag, tag_title = tagger(SUBFIELDS)

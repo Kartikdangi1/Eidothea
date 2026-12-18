@@ -29,10 +29,12 @@ Issues = "https://github.com/Kartikdangi1/eidothea/issues"
 Changelog = "https://github.com/Kartikdangi1/eidothea/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "fastmcp>=2.10"]
+dev = ["pytest>=8", "ruff>=0.6", "fastmcp>=2.10", "mypy>=1.10"]
+docs = ["mkdocs-material>=9", "mkdocstrings[python]>=0.25"]
 pdf = ["pymupdf>=1.24"]          # PDF text for papers without HTML or XML
 docling = ["docling>=2"]         # layout-aware PDF conversion (heavier, better tables)
 mcp = ["fastmcp>=2.10"]          # eidothea mcp: the MCP server
+semantic = ["sentence-transformers>=3"]   # eidothea semantic: embeddings run locally
 
 [project.scripts]
 eidothea = "eidothea.cli:main"
@@ -49,3 +51,17 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 120
 src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "PIE", "RUF"]
+ignore = [
+    "E501",                        # probe and taxonomy tables keep one query or regex per line
+    "RUF001", "RUF002", "RUF003",  # typographic quotes and dashes in prose and patterns are deliberate
+]
+
+[tool.mypy]
+files = ["src/eidothea/config.py", "src/eidothea/http.py", "src/eidothea/registry.py", "src/eidothea/api.py",
+         "src/eidothea/pipeline.py", "src/eidothea/store.py", "src/eidothea/semantic.py", "src/eidothea/bib.py",
+         "src/eidothea/ask.py"]
+ignore_missing_imports = true
+follow_imports = "silent"

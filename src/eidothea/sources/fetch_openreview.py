@@ -36,10 +36,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
+from typing import ClassVar
+
+from eidothea import config
 
 TERMS = [
     "robot", "robotic", "manipulation", "humanoid", "locomotion", "embodied",
@@ -90,8 +92,8 @@ def is_robotics(rec: dict) -> bool:
 def client_from_env():
     import openreview
 
-    user, pw = os.environ.get("OPENREVIEW_USERNAME"), os.environ.get("OPENREVIEW_PASSWORD")
-    token = os.environ.get("OPENREVIEW_TOKEN")
+    user, pw = config.get("OPENREVIEW_USERNAME"), config.get("OPENREVIEW_PASSWORD")
+    token = config.get("OPENREVIEW_TOKEN")
     if token:
         return openreview.api.OpenReviewClient(baseurl="https://api2.openreview.net", token=token)
     if not (user and pw):
@@ -131,7 +133,7 @@ def collect(client, venue: str, submission_name: str, use_all: bool,
 def selftest() -> int:
     class Note:  # minimal stand-in for an openreview Note
         id, forum, number, cdate = "abc123", "abc123", 7, 1790000000000
-        content = {
+        content: ClassVar[dict] = {
             "title": {"value": "Q-chunked flow policies for humanoid manipulation"},
             "abstract": {"value": "We study action chunking with a critic. Robot experiments."},
             "keywords": {"value": ["reinforcement learning", "robotics"]},

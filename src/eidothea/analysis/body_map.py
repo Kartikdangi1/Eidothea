@@ -14,7 +14,7 @@ reading priority and not a quality judgement. The short summary column is the se
 carries a result, picked by cue words.
 """
 
-# ruff: noqa: E501  (regex tables read better on one line)
+
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from itertools import islice
 from pathlib import Path
+
 from eidothea import dates
 
 RECENT = dates.months_ago(6)  # papers from the last six months get a small reading-priority bonus
@@ -191,7 +192,7 @@ def main() -> int:
     from eidothea.report import tex_to_unicode_md as tex
 
     (out / "body_tables.md").write_text("\n".join(tex.convert("\n".join(md).split("\n"))) + "\n")
-    (out / "counts.json").write_text(json.dumps({"totals": totals, **{k: v for k, v in counts.items()}}, indent=1))
+    (out / "counts.json").write_text(json.dumps({"totals": totals, **dict(counts.items())}, indent=1))
     print("totals", dict(totals))
     for sid, *_ in SYSTEMS:
         print(f"{sid:13s}", dict(counts[sid]))

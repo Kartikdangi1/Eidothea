@@ -6,7 +6,8 @@ import importlib
 from types import ModuleType
 
 BUILTIN = ("robotics_taxonomy", "neuro_taxonomy", "humanoid_taxonomy", "actuator_taxonomy",
-           "legged_running_taxonomy", "physics_taxonomy", "virtual_patient_taxonomy", "uq_whitebox_taxonomy")
+           "legged_running_taxonomy", "physics_taxonomy", "virtual_patient_taxonomy", "uq_whitebox_taxonomy",
+           "medical_robotics_taxonomy")
 
 
 def load(name: str) -> ModuleType:

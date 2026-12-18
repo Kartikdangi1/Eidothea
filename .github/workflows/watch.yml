@@ -1,0 +1,64 @@
+# Daily paper digest: reads the early-discovery feeds and opens one issue per probe set with the
+# papers that are new since the last run. Off until you set the repository variable
+# EIDOTHEA_WATCH_SETS (Settings > Secrets and variables > Actions > Variables), for example
+# "medical_robotics robot_learning". Optional: EIDOTHEA_CONTACT as a variable, S2_API_KEY and
+# OPENALEX_API_KEY as secrets. The paper store is kept between runs in the Actions cache.
+name: watch
+on:
+  schedule:
+    - cron: "17 7 * * 1-5"   # weekdays, after arXiv's daily announcement
+  workflow_dispatch:
+    inputs:
+      sets:
+        description: "probe sets (space separated); default: the EIDOTHEA_WATCH_SETS variable"
+        required: false
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: watch
+  cancel-in-progress: false
+jobs:
+  digest:
+    if: ${{ vars.EIDOTHEA_WATCH_SETS != '' || inputs.sets != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EIDOTHEA_DATA: ${{ github.workspace }}/watch-data
+      EIDOTHEA_CONTACT: ${{ vars.EIDOTHEA_CONTACT }}
+      S2_API_KEY: ${{ secrets.S2_API_KEY }}
+      OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+      SETS: ${{ inputs.sets || vars.EIDOTHEA_WATCH_SETS }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e .
+      - name: Restore the paper store
+        uses: actions/cache/restore@v4
+        with:
+          path: watch-data
+          key: eidothea-watch-${{ github.run_id }}
+          restore-keys: eidothea-watch-
+      - name: Read the feeds
+        run: eidothea feeds scan
+      - name: Discover what is new this month
+        run: for s in $SETS; do eidothea discover --set "$s" --incremental --per-query 100 || true; done
+      - name: Open one issue per set
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for s in $SETS; do
+            eidothea feeds watch --tag "$s" --markdown "digest-$s.md" > /dev/null
+            if ! grep -q "Nothing new matched" "digest-$s.md"; then
+              gh issue create --title "Papers: $s, $(date -u +%F)" --body-file "digest-$s.md" --label digest \
+                || gh issue create --title "Papers: $s, $(date -u +%F)" --body-file "digest-$s.md"
+            fi
+          done
+      - name: Save the paper store
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: watch-data
+          key: eidothea-watch-${{ github.run_id }}

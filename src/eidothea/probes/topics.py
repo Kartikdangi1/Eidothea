@@ -10,7 +10,8 @@ For each probe of a set (``eidothea.probes.sets``) this records, over ``--from``
 * the ``--top`` most relevant papers (arXiv relevance ranking) with full abstracts.
 
 Writes the scan layout of ``eidothea.scans``. Finished probes are skipped, so a stopped run resumes.
-Five requests per probe at 3.5 s each: a 40-probe set takes about 15 minutes.
+Five API requests per probe, one every 3 s as arXiv's API terms ask: a 40-probe set takes about
+10 minutes. For speed across many sources use ``eidothea discover`` instead.
 """
 
 from __future__ import annotations
