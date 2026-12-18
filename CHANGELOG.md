@@ -6,6 +6,32 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Finding papers:
+  - A paper store (SQLite) that merges every version of a work from every source by id or fuzzy title,
+    and records which source and probe found it (`store stats|search|show|export`).
+  - `discover`: a probe set across arXiv, OpenAlex, Semantic Scholar and Europe PMC in parallel
+    (Crossref, DBLP and Google Scholar via SerpAPI opt-in), with per-source run health and a progress file.
+  - `eidothea.querylang`: probes written once in arXiv syntax, translated for every source and matched
+    locally, so every paper gets the same probe tags whatever found it.
+  - `snowball`: backward and forward citation snowballing through OpenAlex.
+  - `venues`: whole proceedings (PMLR, RSS, CVF, NeurIPS, ACL, and any venue through OpenAlex), with
+    `sniff`, `add`, `add-openalex`, `test` and `candidates`.
+  - `eidothea.pagemeta`: paper metadata from any page's `citation_*`, Dublin Core and JSON-LD tags.
+  - `ingest` (ids, DOIs, URLs) and `import-refs` (BibTeX, RIS, CSV: Google Scholar, Zotero, Publish or Perish).
+  - `recall`: coverage against reference sets built from survey reference lists.
+- `eidothea mcp`: an MCP server with 21 tools, background jobs and compact results, for any model.
+- Full text and summaries without an agent:
+  - `fetch-fulltext` gets each paper's full text from local bulk downloads, S2ORC, arXiv HTML, arXiv
+    LaTeX source (pandoc), PubMed Central, CORE, Unpaywall and Semantic Scholar open-access PDFs,
+    in parallel with one pace per host, cached and resumable.
+  - Parsers for arXiv's LaTeXML HTML, JATS (PMC, bioRxiv MECA), TEI (GROBID), S2ORC records and PDF
+    text (GROBID, Docling or PyMuPDF).
+  - `summarize` writes an extractive evidence card for every paper and, with a local OpenAI-compatible
+    model (vLLM, Ollama), a summary in which every claim carries a verbatim quote; a verifier checks
+    every quote and number against the full text.
+  - `fetch-s2orc` downloads the S2ORC dataset; `build-catalog --summaries` adds summary status.
+- `eidothea.http`: polite HTTP with one pace per host, thread-safe, API keys kept off the command line.
+- `fetch-citations` sends `S2_API_KEY` when set.
 - Probe sets, one module per field in `eidothea.probes.sets`: `robot_learning`, `humanoid`,
   `ml_transfer` and `neuro`, each with its queries, groups, scoring themes and trends.
 - `scan-arxiv-recent`: every new paper per probe, updated incrementally.

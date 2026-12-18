@@ -10,7 +10,7 @@ rank what to read, and link it all into one graph of papers, topics and citation
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-[Quick start](#quick-start) · [Fields](#fields) · [Workflows](#workflows) · [The graph](#the-graph) · [Commands](#commands) · [Add a field](#add-a-field)
+[Quick start](#quick-start) · [Fields](#fields) · [Workflows](#workflows) · [Find every paper](#find-every-paper) · [Full text & summaries](#full-text-and-summaries) · [MCP server](#mcp-server) · [The graph](#the-graph) · [Commands](#commands) · [Add a field](#add-a-field)
 
 </div>
 
@@ -98,6 +98,129 @@ eidothea trend-counts  data/scans/robot_learning     # which trends grew, first 
 - **For a bigger corpus per question** (thousands of papers, relevance-capped):
   `eidothea harvest-arxiv-queries --set uq_whitebox --out data/harvest/uq`, then `analyze-sweep`.
 
+## Find every paper
+
+Keyword search on one index misses a lot. Eidothea finds papers five ways and merges them into **one
+paper store** (`$EIDOTHEA_DATA/papers.db`, SQLite), where the arXiv preprint, the conference version
+and the OpenReview submission of a work become one paper, matched by arXiv id, DOI, OpenAlex id or
+fuzzy title, with every source that found it recorded.
+
+```bash
+eidothea discover --set robot_learning --from 2023-01      # arXiv, OpenAlex, Semantic Scholar, Europe PMC at once
+eidothea snowball --set robot_learning                      # references and citations of the set's top 50 papers
+eidothea venues scan corl-2024 rss-2024 icra-2025           # every paper of whole proceedings
+eidothea ingest 2507.07969 https://proceedings.mlr.press/v270/grannen25a.html
+eidothea import-refs scholar.bib --source scholar           # Google Scholar / Zotero / Publish or Perish exports
+eidothea store search "action chunking" --tag robot_learning
+```
+
+| Way | What it adds |
+|---|---|
+| `discover` | runs a probe set on every source in parallel. Probes are written once in arXiv syntax and translated for OpenAlex, Semantic Scholar and Europe PMC; Crossref, DBLP and Google Scholar (via [SerpAPI](https://serpapi.com)) are opt-in. Each run reports per-source health: fetched, kept, added, errors, OK/WARN/FAIL. |
+| `snowball` | follows the citation graph of the field's most cited papers through OpenAlex, backward (what they cite) and forward (what cites them). This finds papers that use different words. |
+| `venues` | reads whole proceedings: PMLR (CoRL, ICML), RSS, CVF, NeurIPS, ACL, and any journal or conference through OpenAlex (ICRA, IROS, RA-L, ...). `venues sniff URL` works out how to read a new site; `venues candidates` lists the venues your papers come from that are not registered yet. |
+| `ingest` | any arXiv id, DOI or paper URL, read from the `citation_*` tags publishers add for Google Scholar. |
+| `import-refs` | BibTeX, RIS or CSV, including Google Scholar exports. Scholar itself is not scraped: its terms and robots.txt forbid it. |
+
+Every paper is tagged with every probe of every built-in set it matches (title + abstract), whichever
+source found it. `eidothea store export --tag <set>` hands the store's papers to `build-catalog`,
+`fetch-fulltext --store` and the rest of the pipeline.
+
+### Measure coverage
+
+```bash
+eidothea recall build robot_learning --survey 10.1109/tro.2025.3631816 10.1007/s11263-026-02893-1
+eidothea recall eval robot_learning --set robot_learning --since 2023
+```
+
+`recall build` turns the reference lists of survey papers into a reference set; `recall eval` reports
+the share of it the store holds, by venue kind, year and survey, which sources found the hits (and which
+hits *only* one source found), and the misses. Measured on robot learning with the two surveys above
+(185 reference papers from 2023 on, December 2026):
+
+| Store built with | Recall |
+|---|---:|
+| two probes on all sources, then 10-seed snowball | 17.8 % |
+| + all 12 `robot_learning` probes on arXiv, Semantic Scholar, Europe PMC, Crossref | 30.3 % |
+| + OpenAlex | 36.2 % |
+| + snowball from the 50 most cited papers | **61.1 %** |
+
+Snowballing alone found 57 reference papers no other source had. The remaining misses are mostly on
+topics the probes do not cover yet (affordances, neural feature fields), which is what the report is for.
+
+## MCP server
+
+`eidothea mcp` serves the whole pipeline to any MCP-capable model (Claude, or any other client):
+
+```bash
+pip install -e ".[mcp]"
+claude mcp add eidothea -- eidothea mcp          # Claude Code; other clients: command "eidothea", args ["mcp"]
+```
+
+Its 21 tools follow one pattern: compact results by default, depth on request, long work in the
+background. `overview` shows what is on; `discover`, `snowball`, `scan_venues`, `fetch_fulltext`,
+`summarize` and `recall_build` start background jobs polled with `job_status` (per-source health, log
+tail); `search_papers` lists papers without text; `get_paper(id, view=...)` returns the record, the
+evidence card, the verified summary, one section or the capped full text; `recall_eval` measures
+coverage. Both tiers work: evidence cards with no model, verified summaries with
+`EIDOTHEA_LLM_URL`/`EIDOTHEA_LLM_MODEL` set. Background jobs run as subprocesses, so they always use the
+code on disk; `check_server_freshness` says when in-process tools need a restart.
+
+## Full text and summaries
+
+Abstracts are not enough to decide on. Eidothea fetches each paper's **full text** and summarises it
+**without an agent**: a fixed pipeline where every claim is checked against the paper.
+
+```bash
+eidothea fetch-fulltext --scan data/scans/neuro        # or --catalog catalog.tsv.gz, --ids ...
+eidothea summarize                                     # evidence cards: no model, thousands per minute
+EIDOTHEA_LLM_URL=http://localhost:8000/v1 EIDOTHEA_LLM_MODEL=<model> eidothea summarize --workers 32
+eidothea build-catalog data/scans/neuro --summaries data/summaries
+```
+
+**Full text, best source first.** Local bulk downloads (`--local`), the S2ORC dataset (`--s2orc`),
+arXiv's HTML version (built from the authors' LaTeX, so no OCR is needed), arXiv LaTeX source
+(through `pandoc`), PubMed Central XML, CORE, and open-access PDFs found by Unpaywall and Semantic
+Scholar. Papers are fetched in parallel while every host is paced on its own, results are cached, and
+reruns only fetch new papers. `eidothea fetch-fulltext --list-sources` shows what each source needs.
+
+**Summaries you can check.**
+
+- The **evidence card** quotes the paper's own sentences (contributions, method, results with
+  numbers, limitations, captions) with their sections. No model, so nothing can be invented.
+- The **model summary** sends the whole paper to a local model once, with fixed questions; every
+  answer must quote the paper. Any OpenAI-compatible server works: [vLLM](https://github.com/vllm-project/vllm)
+  on a GPU batches many papers at once, [Ollama](https://ollama.com) runs on a laptop.
+- The **verifier** then matches every quote against the full text and checks every number in a claim.
+  Each paper is marked `verified`, `partly verified` or `unverified`, and each failed claim says why.
+
+<details>
+<summary><b>Speed and what to install</b></summary>
+
+| Step | 2,000 papers | Notes |
+|---|---|---|
+| Fetch from arXiv | about 1.7 h, once | arXiv allows one request every 3 s; other hosts run in parallel |
+| Fetch from local bulk data or S2ORC | minutes | no per-paper requests |
+| Evidence cards | under a minute | pure Python |
+| Model summaries, one server GPU (vLLM, 7–8B model) | roughly 30–60 min | many papers per batch (`--workers`) |
+| Model summaries, laptop (Ollama) | roughly a day | one paper at a time |
+| Verification | seconds | text matching |
+
+The model timings are estimates for papers of about 10,000 words; measure on your own hardware.
+
+Optional: `pandoc` (LaTeX source), and a PDF converter for papers without HTML or XML:
+a [GROBID](https://github.com/kermitt2/grobid) server (`EIDOTHEA_GROBID_URL`),
+[Docling](https://github.com/docling-project/docling), or PyMuPDF (`pip install "eidothea[pdf]"`).
+Keys that unlock more sources: `S2_API_KEY` (S2ORC and faster citations), `CORE_API_KEY`, and an
+email in `EIDOTHEA_CONTACT` (Unpaywall).
+
+</details>
+
+> [!NOTE]
+> Verification catches invented quotes and numbers, not a claim that misreads a passage it quotes
+> correctly. A verified summary tells you which papers to read and where; for decisions that matter,
+> read them.
+
 ## The graph
 
 ```bash
@@ -154,6 +277,12 @@ Every command has `--help`. Run `eidothea` alone for the list.
 
 | Stage | Command | What it does |
 |---|---|---|
+| Find | `discover` | a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC, ... at once |
+| | `snowball` | papers the field's top papers cite, and papers citing them |
+| | `venues` | scan whole proceedings; sniff, add and suggest venues |
+| | `ingest`, `import-refs` | papers by id or URL; BibTeX/RIS/CSV (Google Scholar, Zotero) |
+| | `store` | the paper store: stats, search, show, export |
+| | `recall` | coverage against survey reference lists |
 | Harvest | `harvest-arxiv-oai` | bulk arXiv metadata for a category set (OAI-PMH) |
 | | `harvest-biorxiv` | bioRxiv metadata for a subject and date range |
 | | `harvest-arxiv-queries` | a corpus from a probe set's queries (relevance-capped) |
@@ -161,6 +290,8 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | | `crossref-scan` | journal articles from Crossref |
 | | `fetch-citations` | citation counts (Semantic Scholar) |
 | | `fetch-references` | citation edges: who cites whom (Semantic Scholar) |
+| | `fetch-fulltext` | full text of each paper: local files, S2ORC, arXiv, PMC, open-access PDFs |
+| | `fetch-s2orc` | download the S2ORC full-text dataset (needs `S2_API_KEY`) |
 | Probe | `scan-arxiv-topics` | a probe set: counts per window + most relevant papers |
 | | `scan-arxiv-recent` | a probe set: every new paper, updated incrementally |
 | | `scan-arxiv-monthly` | one query, month by month, full records |
@@ -171,6 +302,8 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | | `robot-map` | papers by robot subsystem |
 | | `actuator-map` | papers by actuator technology |
 | Link | `graph` | build / report / export the linked literature graph |
+| Summarise | `summarize` | evidence card + verified model summary of each full text |
+| Serve | `mcp` | MCP server for any model (`pip install "eidothea[mcp]"`) |
 | Publish | `build-catalog` | ranked catalog and growth tables from a scan |
 | | `build-landscape-tables` | Markdown tables for a landscape document |
 | | `build-bibliography` | BibTeX + manifest for a list of arXiv ids |
@@ -189,8 +322,13 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | `eidothea.taxonomy` | field taxonomies as `(id, group, label, regex)` rows |
 | `eidothea.analysis` | tag, count and rank a harvest; body, robot and actuator maps; trends |
 | `eidothea.graph` | the linked graph and its analytics |
+| `eidothea.store`, `eidothea.querylang` | the paper store; one query language for every source |
+| `eidothea.discover` | discovery sources, snowballing, venues, ingest and imports |
+| `eidothea.recall`, `eidothea.mcp_server` | coverage measurement; the MCP server |
+| `eidothea.fulltext` | full-text sources and parsers (arXiv HTML, JATS, TEI, S2ORC, LaTeX, PDF) |
+| `eidothea.summarize` | evidence cards, model summaries and their verification |
 | `eidothea.report` | catalogs, Markdown tables, BibTeX |
-| `eidothea.arxiv` | the shared, rate-limited arXiv client |
+| `eidothea.arxiv`, `eidothea.http` | the arXiv client, and polite HTTP with one pace per host |
 
 </details>
 
@@ -215,8 +353,8 @@ also works as a dotted path (`--set mypkg.my_probes`). Contributions of new fiel
 - **Polite by design.** At least 3 s between arXiv requests, no parallel requests to one host, and
   every run resumes where it stopped. If arXiv answers 406 or 429 repeatedly, stop and retry later.
 - **Citation edges** cover references that have an arXiv id; the rest are counted and skipped.
-- **Tests** run offline and cover the graph, taxonomies, probe sets, catalog and CLI. Harvesters
-  and probe engines talk to live APIs.
+- **Tests** run offline and cover the graph, taxonomies, probe sets, catalog, full-text parsers,
+  summaries (against a fake model server) and CLI. Harvesters and fetchers talk to live APIs.
 
 ### Data and terms of use
 

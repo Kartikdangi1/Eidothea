@@ -1,0 +1,73 @@
+[
+ {
+  "name": "corl-2024",
+  "venue": "Conference on Robot Learning (CoRL) 2024",
+  "year": 2024,
+  "platform": "pmlr",
+  "url": "https://proceedings.mlr.press/v270/",
+  "links": "^https://proceedings\\.mlr\\.press/v270/[^/]+\\.html$"
+ },
+ {
+  "name": "corl-2023",
+  "venue": "Conference on Robot Learning (CoRL) 2023",
+  "year": 2023,
+  "platform": "pmlr",
+  "url": "https://proceedings.mlr.press/v229/",
+  "links": "^https://proceedings\\.mlr\\.press/v229/[^/]+\\.html$"
+ },
+ {
+  "name": "icml-2024",
+  "venue": "International Conference on Machine Learning (ICML) 2024",
+  "year": 2024,
+  "platform": "pmlr",
+  "url": "https://proceedings.mlr.press/v235/",
+  "links": "^https://proceedings\\.mlr\\.press/v235/[^/]+\\.html$"
+ },
+ {
+  "name": "rss-2024",
+  "venue": "Robotics: Science and Systems (RSS) 2024",
+  "year": 2024,
+  "platform": "rss",
+  "url": "https://www.roboticsproceedings.org/rss20/index.html",
+  "links": "^https?://www\\.roboticsproceedings\\.org/rss20/p\\d+\\.html$"
+ },
+ {
+  "name": "rss-2023",
+  "venue": "Robotics: Science and Systems (RSS) 2023",
+  "year": 2023,
+  "platform": "rss",
+  "url": "https://www.roboticsproceedings.org/rss19/index.html",
+  "links": "^https?://www\\.roboticsproceedings\\.org/rss19/p\\d+\\.html$"
+ },
+ {
+  "name": "cvpr-2024",
+  "venue": "CVPR 2024",
+  "year": 2024,
+  "platform": "cvf",
+  "url": "https://openaccess.thecvf.com/CVPR2024?day=all",
+  "links": "^https://openaccess\\.thecvf\\.com/content/CVPR2024/html/[^/]+\\.html$"
+ },
+ {
+  "name": "neurips-2023",
+  "venue": "NeurIPS 2023",
+  "year": 2023,
+  "platform": "neurips",
+  "url": "https://papers.nips.cc/paper_files/paper/2023",
+  "links": "^https://papers\\.nips\\.cc/paper_files/paper/2023/hash/[^/]+-Abstract-Conference\\.html$"
+ },
+ {
+  "name": "acl-2024-long",
+  "venue": "ACL 2024 (long papers)",
+  "year": 2024,
+  "platform": "acl",
+  "url": "https://aclanthology.org/volumes/2024.acl-long/",
+  "links": "^https://aclanthology\\.org/2024\\.acl-long\\.\\d+/$"
+ },
+ {
+  "name": "icra-2025",
+  "venue": "IEEE International Conference on Robotics and Automation (ICRA) 2025",
+  "year": 2025,
+  "platform": "openalex",
+  "openalex_source": "S4210217939"
+ }
+]

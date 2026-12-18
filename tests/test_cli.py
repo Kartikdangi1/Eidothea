@@ -7,8 +7,9 @@ from eidothea import cli
 
 @pytest.mark.parametrize("name", cli.COMMANDS)
 def test_every_command_resolves_to_a_main(name):
-    module = importlib.import_module(f"eidothea.{cli.COMMANDS[name][0]}")
-    assert callable(module.main)
+    target, _, func = cli.COMMANDS[name][0].partition(":")
+    module = importlib.import_module(f"eidothea.{target}")
+    assert callable(getattr(module, func or "main"))
 
 
 def test_help_lists_every_command(capsys):

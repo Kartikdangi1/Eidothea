@@ -29,13 +29,19 @@ Issues = "https://github.com/Kartikdangi1/eidothea/issues"
 Changelog = "https://github.com/Kartikdangi1/eidothea/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6", "fastmcp>=2.10"]
+pdf = ["pymupdf>=1.24"]          # PDF text for papers without HTML or XML
+docling = ["docling>=2"]         # layout-aware PDF conversion (heavier, better tables)
+mcp = ["fastmcp>=2.10"]          # eidothea mcp: the MCP server
 
 [project.scripts]
 eidothea = "eidothea.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+eidothea = ["discover/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
