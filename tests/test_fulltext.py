@@ -187,3 +187,33 @@ def test_hosts_are_paced_separately():
         times.sort()
         assert all(b - a >= gap * 0.9 for a, b in zip(times, times[1:], strict=False))
     assert time.monotonic() - t0 < gap * 3.5   # the two hosts ran side by side, not one after the other
+
+
+def test_arxiv_pacing_follows_arxiv_rules():
+    assert http.pace_key("https://export.arxiv.org/api/query?search_query=x") == "export.arxiv.org/api"
+    assert http.pace_key("https://export.arxiv.org/html/2503.00713") == "export.arxiv.org"
+    assert http.HOST_GAPS["export.arxiv.org/api"] >= 3 and "export.arxiv.org/api" in http.EXCLUSIVE
+    assert http.HOST_GAPS["arxiv.org"] >= 15                     # robots.txt crawl-delay
+
+
+def test_exclusive_hosts_allow_one_request_at_a_time():
+    http._hosts.clear()
+    host = http._Host(0.05, exclusive=True)
+    inside, peak = [0], [0]
+    lock = threading.Lock()
+
+    def hit() -> None:
+        with host:
+            with lock:
+                inside[0] += 1
+                peak[0] = max(peak[0], inside[0])
+            time.sleep(0.05)
+            with lock:
+                inside[0] -= 1
+
+    threads = [threading.Thread(target=hit) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert peak[0] == 1

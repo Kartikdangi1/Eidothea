@@ -1,7 +1,8 @@
 """A small, polite arXiv API client shared by every probe, downloader and the bibliography builder.
 
-* At least 3 seconds between requests to arXiv, across all threads of the process (``eidothea.http``
-  paces every host separately).
+* The API (``export.arxiv.org/api``) gets one request at a time, 3 seconds apart, across all threads
+  of the process, as arXiv's API terms ask; PDFs and other content come from ``export.arxiv.org`` at
+  arXiv's harvesting rate (``eidothea.http`` paces each host and path).
 * Requests go through the system ``curl``. Plain ``urllib`` requests were refused with HTTP 406 by
   arXiv's front end more often than ``curl`` from the same machine.
 * Non-200 answers (429, 406, 5xx) are retried with growing waits. If a run keeps getting 406 or
@@ -91,7 +92,7 @@ def slug(title: str, max_len: int = 80) -> str:
 def download_pdf(arxiv_id: str, dest: Path) -> tuple[bool, str]:
     """Save the PDF of ``arxiv_id`` to ``dest``; return (ok, detail)."""
     try:
-        data = get(f"https://arxiv.org/pdf/{arxiv_id}", timeout=180, attempts=4)
+        data = get(f"https://export.arxiv.org/pdf/{arxiv_id}", timeout=180, attempts=4)
     except RuntimeError as exc:
         return False, str(exc)
     if not data.startswith(b"%PDF"):

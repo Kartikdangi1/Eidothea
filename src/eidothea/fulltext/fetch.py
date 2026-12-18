@@ -12,8 +12,9 @@ status ``full``, ``partial`` (only a fragment was found) or ``missing``, and whi
 Papers already fetched are skipped, so a stopped run resumes and a rerun only fetches new papers.
 
 Speed: papers are fetched in parallel (``--workers``) while ``eidothea.http`` paces each host on its
-own. arXiv's limit (one request every 3 s) sets the pace for arXiv papers: about 2,000 papers in
-1.7 hours from the network, or minutes from local bulk downloads (``--local``) and S2ORC (``--s2orc``).
+own. arXiv content comes from ``export.arxiv.org`` at arXiv's harvesting rate (about two requests a
+second): about 2,000 papers in an hour from the network, or minutes from local bulk downloads
+(``--local``) and S2ORC (``--s2orc``).
 """
 
 from __future__ import annotations

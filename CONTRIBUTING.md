@@ -24,8 +24,9 @@ point `--out` at `data/` (git-ignored), keep runs small (`--only`, `--top`, `--d
   `sets.BUILTIN`). Say in the module docstring what the field covers and what it deliberately leaves out.
 - **Regexes stay lowercase ASCII.** The tagger lowercases text instead of using `re.I`;
   `tests/test_taxonomy.py` checks it.
-- **Stay polite to the APIs.** Keep at least 3 seconds between arXiv requests, no parallel requests
-  to one host, and keep runs resumable. Changes that send more requests need a reason in the PR.
+- **Stay polite to the APIs.** All requests go through `eidothea/http.py`, which paces each host (and
+  arXiv's API path) by the host's own rules; add a host there with its documented limit, never bypass
+  it. Keep runs resumable. Changes that send more requests need a reason in the PR.
 - **Never commit data or PDFs.** Harvests, catalogs and papers belong in `data/`.
 - **Tests for logic.** Anything that does not need the network should have an offline test.
 

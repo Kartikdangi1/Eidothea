@@ -14,6 +14,7 @@ are combined with AND, as arXiv does.
 
 from __future__ import annotations
 
+import bisect
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -119,25 +120,14 @@ def _term_regex(text: str) -> re.Pattern:
 
 
 def matches(query, text: str, categories: str = "") -> bool:
-    """Does ``text`` (title + abstract, any case) satisfy the arXiv-style ``query``?"""
+    """Does ``text`` (title + abstract, any case) satisfy the arXiv-style ``query``?
+
+    Words match whole words (plus a plural ``s``/``es``), ``*`` is a prefix wildcard, and phrases match
+    across spaces, hyphens and punctuation, as arXiv's tokenizer does (``sample-efficient`` finds
+    "sample efficient"). For many queries over many texts use ``Matcher``.
+    """
     node = parse(query) if isinstance(query, str) else query
-    low = text.lower()
-    cats = categories.lower()
-
-    def ev(n) -> bool:
-        if isinstance(n, Term):
-            if n.field == "au":
-                return True
-            if n.field == "cat":
-                return not cats or _term_regex(n.text.replace(".", r".")).search(cats) is not None
-            return _term_regex(n.text).search(low) is not None
-        if isinstance(n, And):
-            return all(ev(p) for p in n.parts)
-        if isinstance(n, Or):
-            return any(ev(p) for p in n.parts)
-        return not ev(n.part)
-
-    return ev(node)
+    return bool(Matcher({"q": node}).match(text, categories))
 
 
 # ----------------------------------------------------------------------------------------------- translate
@@ -223,3 +213,94 @@ def keywords(query: str) -> str:
 
     walk(parse(query))
     return " ".join(dict.fromkeys(out))
+
+
+# ------------------------------------------------------------------------------------------- fast matcher
+
+class Matcher:
+    """Match many queries against many texts quickly: tokenize each text once, check every distinct term
+    at most once per text, then evaluate the query trees. Words match whole words plus a plural
+    ``s``/``es``; ``*`` is a prefix wildcard; phrases match across spaces, hyphens and punctuation."""
+
+    def __init__(self, queries: dict[str, str]) -> None:
+        self.terms: list[tuple] = []       # compiled checks, one per distinct (field, text)
+        index: dict[tuple[str, str], int] = {}
+
+        def term_id(t: Term) -> int:
+            key = (t.field, t.text)
+            if key not in index:
+                index[key] = len(self.terms)
+                self.terms.append(self._compile(t))
+            return index[key]
+
+        def compile_tree(n):
+            if isinstance(n, Term):
+                return term_id(n)
+            if isinstance(n, Not):
+                return ("n", compile_tree(n.part))
+            return ("a" if isinstance(n, And) else "o", tuple(compile_tree(p) for p in n.parts))
+
+        self.items = [(name, compile_tree(parse(q) if isinstance(q, str) else q)) for name, q in queries.items()]
+
+    @staticmethod
+    def _compile(t: Term) -> tuple:
+        if t.field == "au":
+            return ("true",)
+        if t.field == "cat":
+            return ("cat", _term_regex(t.text))
+        words = tuple(re.findall(r"\w+", t.text.rstrip("*")))
+        wildcard = t.text.endswith("*")
+        if not words:
+            return ("false",)
+        if len(words) == 1:
+            w = words[0]
+            return ("prefix", w) if wildcard else ("word", (w, w + "s", w + "es"))
+        if wildcard:
+            return ("phrase*", words[0], re.compile(" " + " ".join(re.escape(w) for w in words) + r"\w* "))
+        head = " " + " ".join(words)
+        return ("phrase", words[0], (head + " ", head + "s ", head + "es "))
+
+    def match(self, text: str, categories: str = "") -> list[str]:
+        tokens = re.findall(r"\w+", text.lower())
+        tokset = set(tokens)
+        padded = " " + " ".join(tokens) + " "
+        ordered: list[str] | None = None
+        cats = categories.lower()
+        cache: list[bool | None] = [None] * len(self.terms)
+
+        def check(i: int) -> bool:
+            nonlocal ordered
+            v = cache[i]
+            if v is not None:
+                return v
+            spec = self.terms[i]
+            kind = spec[0]
+            if kind == "word":
+                v = not tokset.isdisjoint(spec[1])
+            elif kind == "phrase":
+                v = spec[1] in tokset and any(f in padded for f in spec[2])
+            elif kind == "prefix":
+                if ordered is None:
+                    ordered = sorted(tokset)
+                j = bisect.bisect_left(ordered, spec[1])
+                v = j < len(ordered) and ordered[j].startswith(spec[1])
+            elif kind == "phrase*":
+                v = spec[1] in tokset and spec[2].search(padded) is not None
+            elif kind == "cat":
+                v = not cats or spec[1].search(cats) is not None
+            else:
+                v = kind == "true"
+            cache[i] = v
+            return v
+
+        def ev(n) -> bool:
+            if type(n) is int:
+                return check(n)
+            op, arg = n
+            if op == "a":
+                return all(ev(p) for p in arg)
+            if op == "o":
+                return any(ev(p) for p in arg)
+            return not ev(arg)
+
+        return [name for name, tree in self.items if ev(tree)]

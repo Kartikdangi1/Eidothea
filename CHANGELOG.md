@@ -6,6 +6,19 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Probes `affordance_learning_manipulation` and `neural_feature_fields_robotics` in `robot_learning`.
+- `querylang.Matcher`: probe tagging about 40 times faster (0.4 ms a paper for all 235 probes).
+- Faster discovery: probes of one source run in parallel, OpenAlex paced at about 7 requests a second,
+  arXiv pages of 1,000, snowball seeds and OpenAlex id batches in parallel, venue pages a few at a time,
+  several venues at once, SQLite `synchronous=NORMAL`. Building a robot-learning store with discovery,
+  snowballing and two venue scans: about 10 min before, 2 min 11 s after.
+
+### Fixed
+- arXiv access follows arXiv's rules: content from `export.arxiv.org` (not `arxiv.org`, whose robots.txt
+  asks for a 15 s crawl-delay and disallows `/e-print`), LaTeX source from `/src`, the API on one
+  connection at a time (`http.EXCLUSIVE`), pacing per host and path (`http.pace_key`).
+- Probe matching treats hyphens and punctuation like spaces, as arXiv's search does
+  (`sample-efficient` now finds "sample efficient").
 - Finding papers:
   - A paper store (SQLite) that merges every version of a work from every source by id or fuzzy title,
     and records which source and probe found it (`store stats|search|show|export`).

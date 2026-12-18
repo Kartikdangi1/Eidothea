@@ -168,6 +168,7 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=NORMAL")   # safe with WAL, much faster commits
         self.lock = threading.RLock()
 
     def close(self) -> None:

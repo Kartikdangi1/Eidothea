@@ -26,6 +26,7 @@ import sys
 import time
 import urllib.parse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -123,19 +124,27 @@ def scan(entry: dict, store: Store, *, max_papers: int = 0, run: str = "", progr
         links = links[:max_papers]
     h = {"links": len(links), "parsed": 0, "kept": 0, "added": 0, "empty": 0}
     source = f"venue:{entry['name']}"
-    for n, url in enumerate(links, 1):
-        meta = page(url)
-        if not meta.get("title"):
-            h["empty"] += 1
-            continue
-        meta.setdefault("venue", entry.get("venue", entry["name"]))
-        meta.setdefault("year", entry.get("year"))
-        h["parsed"] += 1
-        kept, added = store_record(store, tagger, meta, source, run, origin=f"venue/{entry['name']}")
-        h["kept"] += kept
-        h["added"] += added
-        if progress and (n % 20 == 0 or n == len(links)):
-            progress.update(source, done=n, total=len(links), **h)
+    # a few pages in flight at once: overlaps response time, while eidothea.http keeps the host's pace
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        metas = pool.map(page, links)
+        for n, meta in enumerate(metas, 1):
+            h = _store_page(entry, meta, store, tagger, source, run, h)
+            if progress and (n % 20 == 0 or n == len(links)):
+                progress.update(source, done=n, total=len(links), **h)
+    return h
+
+
+def _store_page(entry: dict, meta: dict, store: Store, tagger: Tagger, source: str, run: str, h: dict) -> dict:
+    """Tag and store one paper page's metadata; count it in ``h``."""
+    if not meta.get("title"):
+        h["empty"] += 1
+        return h
+    meta.setdefault("venue", entry.get("venue", entry["name"]))
+    meta.setdefault("year", entry.get("year"))
+    h["parsed"] += 1
+    kept, added = store_record(store, tagger, meta, source, run, origin=f"venue/{entry['name']}")
+    h["kept"] += kept
+    h["added"] += added
     return h
 
 
@@ -238,16 +247,23 @@ def main(argv: list[str] | None = None) -> int:
         store = Store(args.store)
         run = "venues-" + time.strftime("%Y%m%d-%H%M%S")
         progress = Progress(args.progress, run)
-        health = {}
-        for name in args.names:
-            if name not in reg:
-                print(f"unknown venue {name!r}; see `eidothea venues list`", file=sys.stderr)
-                return 2
+        unknown = [n for n in args.names if n not in reg]
+        if unknown:
+            print(f"unknown venues {unknown}; see `eidothea venues list`", file=sys.stderr)
+            return 2
+
+        def one(name: str) -> tuple[str, dict]:
             try:
-                health[name] = scan(reg[name], store, max_papers=args.max_papers, run=run, progress=progress)
+                return name, scan(reg[name], store, max_papers=args.max_papers, run=run, progress=progress)
             except Exception as exc:  # noqa: BLE001
-                health[name] = {"error": f"{exc.__class__.__name__}: {exc}"}
-            print(f"{name}: {health[name]}", flush=True)
+                return name, {"error": f"{exc.__class__.__name__}: {exc}"}
+
+        health = {}
+        # venues on different hosts scan at the same time; pages of one host keep that host's pace
+        with ThreadPoolExecutor(max_workers=min(8, len(args.names))) as pool:
+            for name, h in pool.map(one, args.names):
+                health[name] = h
+                print(f"{name}: {h}", flush=True)
         progress.finish(health=health, run_status="FAIL" if all("error" in h for h in health.values()) else "OK",
                         store=store.stats())
     elif args.cmd == "sniff":

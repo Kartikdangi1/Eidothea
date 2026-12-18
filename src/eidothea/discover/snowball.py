@@ -18,6 +18,7 @@ import argparse
 import sys
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 from eidothea.discover.run import Progress, Tagger, store_record
 from eidothea.discover.sources import OpenAlexSource
@@ -88,12 +89,14 @@ def main(argv: list[str] | None = None) -> int:
         for rec in oa.by_ids(refs):
             records[rec["openalex"].rsplit("/", 1)[-1]] = (rec, "snowball:backward")
     if args.direction in ("both", "forward"):
-        for n, sid in enumerate(seed_ids, 1):
-            for rec in oa.citing(sid, args.per_seed):
-                key = rec["openalex"].rsplit("/", 1)[-1]
-                links[key] += 1
-                records.setdefault(key, (rec, "snowball:forward"))
-            progress.update("forward", seeds_done=n, total=len(seed_ids))
+        # seeds in parallel: OpenAlex's pace is enforced per host by eidothea.http
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for n, recs in enumerate(pool.map(lambda sid: oa.citing(sid, args.per_seed), seed_ids), 1):
+                for rec in recs:
+                    key = rec["openalex"].rsplit("/", 1)[-1]
+                    links[key] += 1
+                    records.setdefault(key, (rec, "snowball:forward"))
+                progress.update("forward", seeds_done=n, total=len(seed_ids))
     origin = f"{args.set or (args.tag or 'snowball').split('/')[0]}/_snowball"
     tally = Counter()
     for key, (rec, source) in records.items():

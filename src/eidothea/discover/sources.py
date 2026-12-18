@@ -21,7 +21,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 from eidothea import arxiv, dates, http, querylang
 
@@ -60,13 +62,14 @@ def _json(resp: http.Response) -> dict:
 
 class ArxivSource(Source):
     name = "arxiv"
+    workers = 1     # arXiv's API terms: one connection at a time (eidothea.http enforces it as well)
 
     def search(self, query, *, start, end, limit):
         lo, hi = dates.arxiv_range(start, end)
         out = []
         while len(out) < limit:
             rows, total = arxiv.search(f"({query}) AND submittedDate:[{lo} TO {hi}]", start=len(out),
-                                       max_results=min(200, limit - len(out)))
+                                       max_results=min(1000, limit - len(out)))   # fewer 3 s waits
             out += [{"title": r["title"], "arxiv": r["id"], "date": r["created"], "abstract": r["abstract"],
                      "authors": r["authors"], "categories": r["categories"], "doi": r["doi"], "code": r["code"],
                      "venue": "arXiv", "url": f"https://arxiv.org/abs/{r['id']}"} for r in rows]
@@ -113,13 +116,17 @@ class OpenAlexSource(Source):
     name = "openalex"
     needs = "nothing (OPENALEX_API_KEY optional; EIDOTHEA_CONTACT email recommended)"
 
+    workers = 6
+
     def __init__(self) -> None:
         self.cost = 0.0
+        self._lock = threading.Lock()
 
     def get(self, **params) -> dict:
         resp = http.get(f"{OPENALEX}?{urllib.parse.urlencode(openalex_params(**params), safe=':|,()')}", attempts=5)
         data = _json(resp)
-        self.cost += float((data.get("meta") or {}).get("cost_usd") or 0)
+        with self._lock:
+            self.cost += float((data.get("meta") or {}).get("cost_usd") or 0)
         return data
 
     def pages(self, filters: str, limit: int, sort: str = "") -> list[dict]:
@@ -165,12 +172,12 @@ class OpenAlexSource(Source):
         return self.pages(filters, limit)
 
     def by_ids(self, ids: list[str], key: str = "openalex") -> list[dict]:
-        """Records for OpenAlex ids (``W...``) or DOIs (``key='doi'``), 50 per request."""
-        out = []
-        for i in range(0, len(ids), 50):
-            chunk = "|".join(ids[i:i + 50])
-            out += self.pages(f"{key}:{chunk}", 200)
-        return out
+        """Records for OpenAlex ids (``W...``) or DOIs (``key='doi'``): 100 per request (OpenAlex's OR limit),
+        several requests at once (the host's pace still applies)."""
+        chunks = ["|".join(ids[i:i + 100]) for i in range(0, len(ids), 100)]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            parts = list(pool.map(lambda c: self.pages(f"{key}:{c}", 200), chunks))
+        return [r for part in parts for r in part]
 
     def citing(self, openalex_id: str, limit: int) -> list[dict]:
         return self.pages(f"cites:{openalex_id}", limit, sort="cited_by_count:desc")

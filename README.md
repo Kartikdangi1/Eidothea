@@ -143,10 +143,16 @@ hits *only* one source found), and the misses. Measured on robot learning with t
 | two probes on all sources, then 10-seed snowball | 17.8 % |
 | + all 12 `robot_learning` probes on arXiv, Semantic Scholar, Europe PMC, Crossref | 30.3 % |
 | + OpenAlex | 36.2 % |
-| + snowball from the 50 most cited papers | **61.1 %** |
+| + snowball from the 50 most cited papers | 61.1 % |
+| fresh store: 14 probes (with affordances and neural feature fields), snowball, CoRL + RSS venue scans | **64.9 %** |
 
-Snowballing alone found 57 reference papers no other source had. The remaining misses are mostly on
-topics the probes do not cover yet (affordances, neural feature fields), which is what the report is for.
+Snowballing alone found 57 reference papers no other source had. The misses pointed at topics no probe
+covered (affordances, neural feature fields); probes for both now catch 10 of the 72 papers missed before.
+
+**Speed.** The fresh store in the last row took 2 min 11 s to build: discovery on five sources 47 s,
+a 50-seed snowball 18 s, both venue scans (398 papers) 66 s. The same work took about 10 minutes before
+probe tagging was rewritten (0.4 ms a paper instead of 18 ms) and sources started running their probes
+in parallel, each host still at its own pace.
 
 ## MCP server
 
@@ -199,7 +205,7 @@ reruns only fetch new papers. `eidothea fetch-fulltext --list-sources` shows wha
 
 | Step | 2,000 papers | Notes |
 |---|---|---|
-| Fetch from arXiv | about 1.7 h, once | arXiv allows one request every 3 s; other hosts run in parallel |
+| Fetch from arXiv | about 1 h, once | from `export.arxiv.org` at arXiv's harvesting rate (about 2 a second); other hosts in parallel |
 | Fetch from local bulk data or S2ORC | minutes | no per-paper requests |
 | Evidence cards | under a minute | pure Python |
 | Model summaries, one server GPU (vLLM, 7–8B model) | roughly 30–60 min | many papers per batch (`--workers`) |
@@ -350,8 +356,12 @@ also works as a dotted path (`--set mypkg.my_probes`). Contributions of new fiel
 > papers, and some words are ambiguous ("spider" is also a text-to-SQL benchmark). Read titles before
 > trusting a count, and say which papers you read in full before calling anything a result.
 
-- **Polite by design.** At least 3 s between arXiv requests, no parallel requests to one host, and
-  every run resumes where it stopped. If arXiv answers 406 or 429 repeatedly, stop and retry later.
+- **Polite by design.** Every host has its own pace (`eidothea/http.py`), and every run resumes where
+  it stopped. arXiv is used the way its [harvesting](https://info.arxiv.org/help/bulk_data.html) and
+  [API](https://info.arxiv.org/help/api/tou.html) rules ask: content from `export.arxiv.org` at about two
+  requests a second, the API one request every 3 s on a single connection, and nothing from `arxiv.org`
+  itself (its robots.txt asks for a 15 s crawl-delay). If arXiv answers 406 or 429 repeatedly, stop and
+  retry later.
 - **Citation edges** cover references that have an arXiv id; the rest are counted and skipped.
 - **Tests** run offline and cover the graph, taxonomies, probe sets, catalog, full-text parsers,
   summaries (against a fake model server) and CLI. Harvesters and fetchers talk to live APIs.

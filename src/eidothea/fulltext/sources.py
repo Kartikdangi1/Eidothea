@@ -5,6 +5,7 @@
 | local         | any          | ``--local DIR`` (bulk downloads)        | HTML, JATS, MECA, TEI, LaTeX or PDF   |
 | s2orc         | any          | ``--s2orc DIR`` (``fetch-s2orc``)        | S2ORC full text, already in sections  |
 | arxiv-html    | arXiv        | nothing                                 | the authors' LaTeX as HTML (best)     |
+|               |              |                                         | (all arXiv content from export.arxiv.org, as arXiv asks) |
 | arxiv-source  | arXiv        | ``pandoc`` installed                    | LaTeX source through pandoc           |
 | pmc           | DOI          | nothing                                 | PubMed Central JATS XML               |
 | core          | DOI or title | ``CORE_API_KEY``                        | CORE full text (plain)                |
@@ -203,7 +204,7 @@ class ArxivHtmlSource(Source):
         return bool(paper.arxiv)
 
     def fetch(self, paper: Paper) -> Document | None:
-        resp = http.get(f"https://arxiv.org/html/{paper.arxiv}", attempts=4, quiet=True)
+        resp = http.get(f"https://export.arxiv.org/html/{paper.arxiv}", attempts=4, quiet=True)
         if not resp.ok or b"ltx_document" not in resp.body:
             return None
         return parsers.latexml_html(paper.id, resp.text())
@@ -219,7 +220,7 @@ class ArxivSourceSource(Source):
         return bool(paper.arxiv)
 
     def fetch(self, paper: Paper) -> Document | None:
-        resp = http.get(f"https://arxiv.org/e-print/{paper.arxiv}", attempts=4, quiet=True)
+        resp = http.get(f"https://export.arxiv.org/src/{paper.arxiv}", attempts=4, quiet=True)
         return parsers.latex_source(paper.id, resp.body) if resp.ok else None
 
 
@@ -233,7 +234,7 @@ class ArxivPdfSource(Source):
         return bool(paper.arxiv)
 
     def fetch(self, paper: Paper) -> Document | None:
-        resp = http.get(f"https://arxiv.org/pdf/{paper.arxiv}", attempts=4, quiet=True)
+        resp = http.get(f"https://export.arxiv.org/pdf/{paper.arxiv}", attempts=4, quiet=True)
         return pdf.parse(paper.id, resp.body, source=self.name) if resp.ok and resp.body[:4] == b"%PDF" else None
 
 
@@ -291,6 +292,7 @@ class CoreSource(Source):
 
 
 def _pdf_from(url: str, paper: Paper, source: str) -> Document | None:
+    url = re.sub(r"^https?://(www\.)?arxiv\.org/", "https://export.arxiv.org/", url)   # arXiv's host for programs
     resp = http.get(url, attempts=3, quiet=True, timeout=180)
     if not resp.ok or resp.body[:4] != b"%PDF":
         return None
@@ -341,7 +343,7 @@ class SemanticScholarPdfSource(Source):
         if not resp.ok:
             return None
         url = ((json.loads(resp.body).get("openAccessPdf") or {}).get("url") or "")
-        if not url or "arxiv.org" in url:   # arXiv PDFs are arxiv-pdf's job, at arXiv's pace
+        if not url or "arxiv.org" in url:   # arXiv PDFs are arxiv-pdf's job
             return None
         return _pdf_from(url, paper, self.name)
 

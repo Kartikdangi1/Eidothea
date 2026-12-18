@@ -38,13 +38,11 @@ class Tagger:
     """Every ``set/probe`` whose query matches a record's title + abstract."""
 
     def __init__(self, set_names: list[str] | None = None) -> None:
-        self.probes = [(f"{s}/{name}", querylang.parse(q))
-                       for s in (set_names or sets.BUILTIN) for name, q in sets.load(s).PROBES.items()]
+        self.matcher = querylang.Matcher({f"{s}/{name}": q for s in (set_names or sets.BUILTIN)
+                                          for name, q in sets.load(s).PROBES.items()})
 
     def tags(self, rec: dict) -> list[str]:
-        text = f"{rec.get('title', '')} {rec.get('abstract', '')}"
-        cats = rec.get("categories") or ""
-        return [t for t, node in self.probes if querylang.matches(node, text, cats)]
+        return self.matcher.match(f"{rec.get('title') or ''} {rec.get('abstract') or ''}", rec.get("categories") or "")
 
 
 def store_record(store: Store, tagger: Tagger, rec: dict, source: str, run: str,
@@ -110,26 +108,44 @@ def run_source(src: Source, probes: dict[str, str], *, set_name: str, start: str
         h.update(disabled=why, status="WARN")
         progress.update(src.name, **h)
         return h
-    for name, q in probes.items():
-        h["queries"] += 1
+    lock = threading.Lock()
+    blocked = threading.Event()
+
+    def one(name: str, q: str) -> None:
+        if blocked.is_set():           # never retry a bot wall within one run
+            return
+        with lock:
+            h["queries"] += 1
         try:
             recs = src.search(q, start=start, end=end, limit=limit)
         except Blocked as exc:
-            h["errors"] += 1
-            h["blocked"] = True
-            h["messages"].append(f"{name}: {exc}")
-            break                      # never retry a bot wall within one run
+            blocked.set()
+            with lock:
+                h["errors"] += 1
+                h["blocked"] = True
+                h["messages"].append(f"{name}: {exc}")
+            return
         except Exception as exc:  # noqa: BLE001 - one failing query must not stop the source
-            h["errors"] += 1
-            h["messages"].append(f"{name}: {exc.__class__.__name__}: {str(exc)[:120]}")
-            continue
-        h["fetched"] += len(recs)
+            with lock:
+                h["errors"] += 1
+                h["messages"].append(f"{name}: {exc.__class__.__name__}: {str(exc)[:120]}")
+            return
+        kept = added = 0
         for rec in recs:
-            kept, added = store_record(store, tagger, rec, src.name, run, origin=f"{set_name}/{name}",
-                                       require_match=not src.boolean)
+            k, a = store_record(store, tagger, rec, src.name, run, origin=f"{set_name}/{name}",
+                                require_match=not src.boolean)
+            kept, added = kept + k, added + a
+        with lock:
+            h["fetched"] += len(recs)
             h["kept"] += kept
             h["added"] += added
-        progress.update(src.name, **{k: v for k, v in h.items() if k != "messages"}, total=len(probes))
+            progress.update(src.name, **{k: v for k, v in h.items() if k != "messages"}, total=len(probes))
+
+    # Probes of one source run in parallel; eidothea.http still paces the source's host, so this only
+    # overlaps response time and local processing, never exceeds the host's rate. Blocked hosts stop at once.
+    workers = 1 if src.name in ("dblp", "scholar") else max(1, getattr(src, "workers", 4))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(lambda kv: one(*kv), probes.items()))
     if getattr(src, "cost", 0):
         h["cost_usd"] = round(src.cost, 4)
     h["messages"] = h["messages"][:10]
