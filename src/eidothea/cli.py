@@ -18,6 +18,14 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "fetch-references": ("sources.fetch_references", "citation edges: who cites whom (Semantic Scholar)"),
     "fetch-fulltext": ("fulltext.fetch", "full text of each paper: local files, S2ORC, arXiv, PMC, open-access PDFs"),
     "fetch-s2orc": ("fulltext.s2orc_download", "download the S2ORC full-text dataset (needs S2_API_KEY)"),
+    # find papers into the paper store
+    "discover": ("discover.run", "a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC, ... at once"),
+    "snowball": ("discover.snowball", "papers the field's top papers cite, and papers citing them (OpenAlex)"),
+    "venues": ("discover.venues", "scan proceedings sites completely; sniff, add and suggest venues"),
+    "ingest": ("discover.ingest:main_ingest", "add papers by arXiv id, DOI or URL"),
+    "import-refs": ("discover.ingest:main_import", "import BibTeX/RIS/CSV (Google Scholar, Zotero, Publish or Perish)"),
+    "store": ("store_cli", "the paper store: stats, search, show, export to the scan layout"),
+    "recall": ("recall", "coverage: share of a reference set (survey reference lists) the store holds"),
     # probe questions (probe sets: see eidothea.probes.sets.BUILTIN)
     "scan-arxiv-topics": ("probes.topics", "a probe set: counts per window + most relevant papers"),
     "scan-arxiv-recent": ("probes.recent", "a probe set: every new paper, updated incrementally"),
@@ -30,6 +38,8 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "body-map": ("analysis.body_map", "papers by body system, beside their robot counterpart"),
     "robot-map": ("analysis.robot_map", "papers by robot subsystem"),
     "actuator-map": ("analysis.actuator_map", "papers by actuator technology"),
+    # serve
+    "mcp": ("mcp_server", "MCP server: any MCP-capable model drives the pipeline (needs eidothea[mcp])"),
     # link
     "graph": ("graph", "build / report / export the linked literature graph (NetworkX)"),
     # publish
@@ -61,9 +71,10 @@ def main(argv: list[str] | None = None) -> int:
     if name not in COMMANDS:
         print(f"eidothea: unknown command '{name}'\n\n{usage()}", file=sys.stderr)
         return 2
-    module = importlib.import_module(f"eidothea.{COMMANDS[name][0]}")
+    target, _, func = COMMANDS[name][0].partition(":")
+    module = importlib.import_module(f"eidothea.{target}")
     sys.argv = [f"eidothea {name}", *argv[1:]]
-    return int(module.main() or 0)
+    return int(getattr(module, func or "main")() or 0)
 
 
 if __name__ == "__main__":

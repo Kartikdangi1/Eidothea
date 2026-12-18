@@ -42,16 +42,20 @@ def window_counts(papers: dict[str, dict], probes: list[str]) -> dict[str, dict]
     months = sorted(p["created"][:7] for p in papers.values() if p.get("created"))
     if not months:
         return {}
-    wins = dates.windows(months[0], months[-1])
+    start = max(months[0], dates.shift(months[-1], -47))     # the last four years; older papers in one column
+    wins = dates.windows(start, months[-1])
     out = {}
     for probe in probes:
         c = Counter(p["created"][:7] for p in papers.values() if probe in p["probes"])
         per = [[label, sum(n for m, n in c.items() if a <= m <= b)] for label, a, b in wins]
+        if months[0] < start:   # same columns for every probe
+            per.insert(0, [f"before {start}", sum(n for m, n in c.items() if m < start)])
         out[probe] = {"windows": per, "total": sum(c.values())}
     return out
 
 
 def growth(windows: list[list]) -> str:
+    windows = [w for w in windows if not str(w[0]).startswith("before")]
     first, last = windows[0][1], windows[-1][1]
     return f"x{last / first:.1f}" if first else "n/a"
 

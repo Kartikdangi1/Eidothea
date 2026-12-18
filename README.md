@@ -10,7 +10,7 @@ rank what to read, and link it all into one graph of papers, topics and citation
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-[Quick start](#quick-start) · [Fields](#fields) · [Workflows](#workflows) · [Full text & summaries](#full-text-and-summaries) · [The graph](#the-graph) · [Commands](#commands) · [Add a field](#add-a-field)
+[Quick start](#quick-start) · [Fields](#fields) · [Workflows](#workflows) · [Find every paper](#find-every-paper) · [Full text & summaries](#full-text-and-summaries) · [MCP server](#mcp-server) · [The graph](#the-graph) · [Commands](#commands) · [Add a field](#add-a-field)
 
 </div>
 
@@ -97,6 +97,74 @@ eidothea trend-counts  data/scans/robot_learning     # which trends grew, first 
 - **To graph a scan,** turn it into a sweep: `eidothea scan-to-sweep data/scans/physics --taxonomy physics --out data/sweeps/physics`.
 - **For a bigger corpus per question** (thousands of papers, relevance-capped):
   `eidothea harvest-arxiv-queries --set uq_whitebox --out data/harvest/uq`, then `analyze-sweep`.
+
+## Find every paper
+
+Keyword search on one index misses a lot. Eidothea finds papers five ways and merges them into **one
+paper store** (`$EIDOTHEA_DATA/papers.db`, SQLite), where the arXiv preprint, the conference version
+and the OpenReview submission of a work become one paper, matched by arXiv id, DOI, OpenAlex id or
+fuzzy title, with every source that found it recorded.
+
+```bash
+eidothea discover --set robot_learning --from 2023-01      # arXiv, OpenAlex, Semantic Scholar, Europe PMC at once
+eidothea snowball --set robot_learning                      # references and citations of the set's top 50 papers
+eidothea venues scan corl-2024 rss-2024 icra-2025           # every paper of whole proceedings
+eidothea ingest 2507.07969 https://proceedings.mlr.press/v270/grannen25a.html
+eidothea import-refs scholar.bib --source scholar           # Google Scholar / Zotero / Publish or Perish exports
+eidothea store search "action chunking" --tag robot_learning
+```
+
+| Way | What it adds |
+|---|---|
+| `discover` | runs a probe set on every source in parallel. Probes are written once in arXiv syntax and translated for OpenAlex, Semantic Scholar and Europe PMC; Crossref, DBLP and Google Scholar (via [SerpAPI](https://serpapi.com)) are opt-in. Each run reports per-source health: fetched, kept, added, errors, OK/WARN/FAIL. |
+| `snowball` | follows the citation graph of the field's most cited papers through OpenAlex, backward (what they cite) and forward (what cites them). This finds papers that use different words. |
+| `venues` | reads whole proceedings: PMLR (CoRL, ICML), RSS, CVF, NeurIPS, ACL, and any journal or conference through OpenAlex (ICRA, IROS, RA-L, ...). `venues sniff URL` works out how to read a new site; `venues candidates` lists the venues your papers come from that are not registered yet. |
+| `ingest` | any arXiv id, DOI or paper URL, read from the `citation_*` tags publishers add for Google Scholar. |
+| `import-refs` | BibTeX, RIS or CSV, including Google Scholar exports. Scholar itself is not scraped: its terms and robots.txt forbid it. |
+
+Every paper is tagged with every probe of every built-in set it matches (title + abstract), whichever
+source found it. `eidothea store export --tag <set>` hands the store's papers to `build-catalog`,
+`fetch-fulltext --store` and the rest of the pipeline.
+
+### Measure coverage
+
+```bash
+eidothea recall build robot_learning --survey 10.1109/tro.2025.3631816 10.1007/s11263-026-02893-1
+eidothea recall eval robot_learning --set robot_learning --since 2023
+```
+
+`recall build` turns the reference lists of survey papers into a reference set; `recall eval` reports
+the share of it the store holds, by venue kind, year and survey, which sources found the hits (and which
+hits *only* one source found), and the misses. Measured on robot learning with the two surveys above
+(185 reference papers from 2023 on, December 2026):
+
+| Store built with | Recall |
+|---|---:|
+| two probes on all sources, then 10-seed snowball | 17.8 % |
+| + all 12 `robot_learning` probes on arXiv, Semantic Scholar, Europe PMC, Crossref | 30.3 % |
+| + OpenAlex | 36.2 % |
+| + snowball from the 50 most cited papers | **61.1 %** |
+
+Snowballing alone found 57 reference papers no other source had. The remaining misses are mostly on
+topics the probes do not cover yet (affordances, neural feature fields), which is what the report is for.
+
+## MCP server
+
+`eidothea mcp` serves the whole pipeline to any MCP-capable model (Claude, or any other client):
+
+```bash
+pip install -e ".[mcp]"
+claude mcp add eidothea -- eidothea mcp          # Claude Code; other clients: command "eidothea", args ["mcp"]
+```
+
+Its 21 tools follow one pattern: compact results by default, depth on request, long work in the
+background. `overview` shows what is on; `discover`, `snowball`, `scan_venues`, `fetch_fulltext`,
+`summarize` and `recall_build` start background jobs polled with `job_status` (per-source health, log
+tail); `search_papers` lists papers without text; `get_paper(id, view=...)` returns the record, the
+evidence card, the verified summary, one section or the capped full text; `recall_eval` measures
+coverage. Both tiers work: evidence cards with no model, verified summaries with
+`EIDOTHEA_LLM_URL`/`EIDOTHEA_LLM_MODEL` set. Background jobs run as subprocesses, so they always use the
+code on disk; `check_server_freshness` says when in-process tools need a restart.
 
 ## Full text and summaries
 
@@ -209,6 +277,12 @@ Every command has `--help`. Run `eidothea` alone for the list.
 
 | Stage | Command | What it does |
 |---|---|---|
+| Find | `discover` | a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC, ... at once |
+| | `snowball` | papers the field's top papers cite, and papers citing them |
+| | `venues` | scan whole proceedings; sniff, add and suggest venues |
+| | `ingest`, `import-refs` | papers by id or URL; BibTeX/RIS/CSV (Google Scholar, Zotero) |
+| | `store` | the paper store: stats, search, show, export |
+| | `recall` | coverage against survey reference lists |
 | Harvest | `harvest-arxiv-oai` | bulk arXiv metadata for a category set (OAI-PMH) |
 | | `harvest-biorxiv` | bioRxiv metadata for a subject and date range |
 | | `harvest-arxiv-queries` | a corpus from a probe set's queries (relevance-capped) |
@@ -229,6 +303,7 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | | `actuator-map` | papers by actuator technology |
 | Link | `graph` | build / report / export the linked literature graph |
 | Summarise | `summarize` | evidence card + verified model summary of each full text |
+| Serve | `mcp` | MCP server for any model (`pip install "eidothea[mcp]"`) |
 | Publish | `build-catalog` | ranked catalog and growth tables from a scan |
 | | `build-landscape-tables` | Markdown tables for a landscape document |
 | | `build-bibliography` | BibTeX + manifest for a list of arXiv ids |
@@ -247,6 +322,9 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | `eidothea.taxonomy` | field taxonomies as `(id, group, label, regex)` rows |
 | `eidothea.analysis` | tag, count and rank a harvest; body, robot and actuator maps; trends |
 | `eidothea.graph` | the linked graph and its analytics |
+| `eidothea.store`, `eidothea.querylang` | the paper store; one query language for every source |
+| `eidothea.discover` | discovery sources, snowballing, venues, ingest and imports |
+| `eidothea.recall`, `eidothea.mcp_server` | coverage measurement; the MCP server |
 | `eidothea.fulltext` | full-text sources and parsers (arXiv HTML, JATS, TEI, S2ORC, LaTeX, PDF) |
 | `eidothea.summarize` | evidence cards, model summaries and their verification |
 | `eidothea.report` | catalogs, Markdown tables, BibTeX |

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -124,7 +125,7 @@ def request(url: str, *, method: str = "GET", headers: dict[str, str] | None = N
         pause = min(10.0 * 2 ** (attempt - 1), 180.0)
         if not quiet:
             print(f"  {host_of(url)}: http {status or 'error'}; retrying in {pause:.0f}s ({attempt}/{attempts})",
-                  flush=True)
+                  file=sys.stderr, flush=True)
         time.sleep(pause)
     return resp
 

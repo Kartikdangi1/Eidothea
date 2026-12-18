@@ -48,6 +48,13 @@ def read_papers(args: argparse.Namespace) -> list[Paper]:
                 pid = r.get("id") or r.get("arxiv_id") or ""
                 if pid:
                     papers.setdefault(pid, Paper(pid, r.get("doi", ""), r.get("title", "")))
+    if args.store is not None:
+        from eidothea.store import Store
+
+        store = Store(args.store or None)
+        for p in store.papers(tag=args.tag or "", order="cited", limit=args.limit or 0):
+            if not p["id"].startswith("pid:"):
+                papers.setdefault(p["id"], Paper(p["id"], p.get("doi") or "", p.get("title") or ""))
     ids = list(args.ids or [])
     if args.ids_file:
         ids += [ln.split("|")[0].strip() for ln in Path(args.ids_file).read_text().splitlines() if ln.strip()]
@@ -90,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--scan", help="scan directory (scan-arxiv-topics, scan-arxiv-recent)")
     ap.add_argument("--catalog", help="catalog.tsv[.gz] from analyze-sweep, scan-to-sweep or build-catalog")
     ap.add_argument("--ids", nargs="*", help="arXiv ids or DOIs")
+    ap.add_argument("--store", nargs="?", const="", default=None,
+                    help="papers from the paper store (optionally its path), most cited first")
+    ap.add_argument("--tag", default="", help="with --store: only papers of this set or set/probe")
     ap.add_argument("--ids-file", help="file with one arXiv id or DOI per line")
     ap.add_argument("--out", default=None, help="output directory (default: $EIDOTHEA_DATA/fulltext)")
     ap.add_argument("--local", action="append", default=[], metavar="DIR",
@@ -116,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     active = [s for s in chain if s.available()[0]]
     papers = read_papers(args)
     if not papers:
-        ap.error("no papers: pass --scan, --catalog, --ids or --ids-file")
+        ap.error("no papers: pass --scan, --catalog, --store, --ids or --ids-file")
     out = Path(args.out) if args.out else data_dir() / "fulltext"
     out.mkdir(parents=True, exist_ok=True)
     todo = [p for p in papers if args.force or not path_for(out, p.id, ".json").exists()]

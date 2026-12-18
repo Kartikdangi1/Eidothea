@@ -6,6 +6,20 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Finding papers:
+  - A paper store (SQLite) that merges every version of a work from every source by id or fuzzy title,
+    and records which source and probe found it (`store stats|search|show|export`).
+  - `discover`: a probe set across arXiv, OpenAlex, Semantic Scholar and Europe PMC in parallel
+    (Crossref, DBLP and Google Scholar via SerpAPI opt-in), with per-source run health and a progress file.
+  - `eidothea.querylang`: probes written once in arXiv syntax, translated for every source and matched
+    locally, so every paper gets the same probe tags whatever found it.
+  - `snowball`: backward and forward citation snowballing through OpenAlex.
+  - `venues`: whole proceedings (PMLR, RSS, CVF, NeurIPS, ACL, and any venue through OpenAlex), with
+    `sniff`, `add`, `add-openalex`, `test` and `candidates`.
+  - `eidothea.pagemeta`: paper metadata from any page's `citation_*`, Dublin Core and JSON-LD tags.
+  - `ingest` (ids, DOIs, URLs) and `import-refs` (BibTeX, RIS, CSV: Google Scholar, Zotero, Publish or Perish).
+  - `recall`: coverage against reference sets built from survey reference lists.
+- `eidothea mcp`: an MCP server with 21 tools, background jobs and compact results, for any model.
 - Full text and summaries without an agent:
   - `fetch-fulltext` gets each paper's full text from local bulk downloads, S2ORC, arXiv HTML, arXiv
     LaTeX source (pandoc), PubMed Central, CORE, Unpaywall and Semantic Scholar open-access PDFs,

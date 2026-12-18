@@ -1,0 +1,116 @@
+"""Citation snowballing: find papers through the references and citations of papers already found.
+
+    eidothea snowball --set robot_learning                    # seeds: the 50 most cited papers of the set
+    eidothea snowball --ids 2507.07969 10.1109/ICRA.2025.1 --direction forward
+
+Keyword probes only find papers that use the probes' words. Snowballing finds the rest: the papers
+the best papers build on (``backward``: their reference lists) and the newer papers building on them
+(``forward``: papers citing them), through OpenAlex. A candidate is kept when it matches a probe of
+any built-in set, or when at least ``--min-links`` seeds point to it (cited by, or citing, several of
+the field's key papers is evidence enough, whatever words it uses). Kept papers go into the store
+with source ``snowball:backward`` / ``snowball:forward``; candidates that only one seed links to and
+that match no probe are dropped and counted.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from collections import Counter
+
+from eidothea.discover.run import Progress, Tagger, store_record
+from eidothea.discover.sources import OpenAlexSource
+from eidothea.store import Store
+
+
+def resolve_seeds(store: Store, oa: OpenAlexSource, seeds: list[dict]) -> list[str]:
+    """OpenAlex ids for the seeds, looked up by DOI (arXiv papers by their arXiv DOI) when missing."""
+    have = [s["openalex"] for s in seeds if s.get("openalex")]
+    missing = {}
+    for s in seeds:
+        if s.get("openalex"):
+            continue
+        doi = s.get("doi") or (f"10.48550/arxiv.{s['arxiv'].lower()}" if s.get("arxiv") else "")
+        if doi:
+            missing[doi.lower()] = s
+    for rec in oa.by_ids(list(missing), key="doi") if missing else []:
+        if rec.get("openalex"):
+            have.append(rec["openalex"].rsplit("/", 1)[-1])
+            store.upsert(rec, "openalex")         # fills in the OpenAlex id and references
+    return list(dict.fromkeys(have))
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="eidothea snowball", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--set", help="seed from this set's papers in the store (tag prefix)")
+    ap.add_argument("--tag", help="seed from papers with this exact tag (set/probe)")
+    ap.add_argument("--ids", nargs="*", help="seed papers by arXiv id, DOI or openalex:W...")
+    ap.add_argument("--seeds", type=int, default=50, help="how many top-cited papers to use as seeds")
+    ap.add_argument("--direction", choices=["both", "backward", "forward"], default="both")
+    ap.add_argument("--min-links", type=int, default=2, help="keep a non-matching candidate linked by this many seeds")
+    ap.add_argument("--per-seed", type=int, default=100, help="most citing papers fetched per seed (forward)")
+    ap.add_argument("--store", default=None)
+    ap.add_argument("--progress", default=None)
+    ap.add_argument("--run", default=None)
+    args = ap.parse_args(argv)
+    store = Store(args.store)
+    run = args.run or "snowball-" + time.strftime("%Y%m%d-%H%M%S")
+    progress = Progress(args.progress, run)
+    oa = OpenAlexSource()
+    tagger = Tagger()
+    if args.ids:
+        seeds = [store.get(pid) for pid in (store.resolve(i) for i in args.ids) if pid]
+        missing = [i for i in args.ids if not store.resolve(i)]
+        if missing:
+            from eidothea.store import parse_id
+            dois = [a.split(":", 1)[1] for i in missing for a in parse_id(i) if a.startswith("doi:")]
+            dois += [f"10.48550/arxiv.{a.split(':', 1)[1].lower()}" for i in missing for a in parse_id(i)
+                     if a.startswith("arxiv:")]
+            for rec in oa.by_ids(dois, key="doi") if dois else []:
+                pid, _ = store.upsert(rec, "openalex")
+                seeds.append(store.get(pid))
+    elif args.set or args.tag:
+        seeds = store.papers(tag=args.tag or args.set, limit=args.seeds, order="cited")
+    else:
+        ap.error("pass --set, --tag or --ids")
+    seed_ids = resolve_seeds(store, oa, seeds)
+    print(f"{len(seeds)} seeds, {len(seed_ids)} resolved in OpenAlex", flush=True)
+    links: Counter[str] = Counter()
+    records: dict[str, tuple[dict, str]] = {}
+    if args.direction in ("both", "backward"):
+        for rec in oa.by_ids(seed_ids):
+            for ref in rec.get("refs") or []:
+                links[ref] += 1
+        refs = [r for r in links if r not in seed_ids]
+        progress.update("backward", candidates=len(refs))
+        for rec in oa.by_ids(refs):
+            records[rec["openalex"].rsplit("/", 1)[-1]] = (rec, "snowball:backward")
+    if args.direction in ("both", "forward"):
+        for n, sid in enumerate(seed_ids, 1):
+            for rec in oa.citing(sid, args.per_seed):
+                key = rec["openalex"].rsplit("/", 1)[-1]
+                links[key] += 1
+                records.setdefault(key, (rec, "snowball:forward"))
+            progress.update("forward", seeds_done=n, total=len(seed_ids))
+    origin = f"{args.set or (args.tag or 'snowball').split('/')[0]}/_snowball"
+    tally = Counter()
+    for key, (rec, source) in records.items():
+        strong = links[key] >= args.min_links
+        if not tagger.tags(rec) and not strong:
+            tally["dropped"] += 1
+            continue
+        kept, added = store_record(store, tagger, rec, source, run, origin=origin if strong else "")
+        tally["kept"] += kept
+        tally["added"] += added
+    health = {"seeds": len(seed_ids), "candidates": len(records), **tally, "cost_usd": round(oa.cost, 4)}
+    progress.finish(health=health, run_status="OK" if seed_ids else "WARN", store=store.stats())
+    print(f"{len(records)} candidates: {tally['kept']} kept ({tally['added']} new to the store), "
+          f"{tally['dropped']} dropped (no probe match, fewer than {args.min_links} links); "
+          f"OpenAlex cost ${oa.cost:.3f}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

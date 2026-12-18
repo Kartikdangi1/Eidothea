@@ -14,17 +14,23 @@ Eidothea answers two kinds of question. Pick the route first.
 
 ## The loop
 
-1. **Scan.**
-   `eidothea scan-arxiv-topics --set <set> --out data/scans/<set>` gives counts per half-year and the
-   most relevant papers per probe (about 20 s a probe). `eidothea scan-arxiv-recent --set <set> --out ...`
-   gives every new paper instead; rerun it later to fetch only what is new. Both resume after a stop.
-   Requests are at least 3.5 s apart. If arXiv keeps answering 406 or 429, stop and retry later
-   (see `src/eidothea/arxiv.py`); do not lower the pacing.
-2. **Triage.** `eidothea build-catalog data/scans/<set>` writes `catalog.tsv` (every paper, scored),
+1. **Find.** Into the paper store, not just a scan directory:
+   `eidothea discover --set <set> --from <YYYY-MM>` (arXiv, OpenAlex, Semantic Scholar, Europe PMC in
+   parallel; read the run-health table), then `eidothea snowball --set <set>` (citations of the top 50
+   papers: finds what keywords miss), and `eidothea venues scan <names>` for the field's key proceedings
+   (`venues candidates` suggests which). Papers the user already has: `ingest` or `import-refs`
+   (Google Scholar exports go through `import-refs`; Scholar is never scraped).
+   For a quick look without the store, `scan-arxiv-topics --set <set>` still works.
+   If arXiv keeps answering 406 or 429, stop and retry later (see `src/eidothea/arxiv.py`).
+1b. **Measure coverage.** `eidothea recall build <set> --survey <ids of 1-3 recent surveys>` once, then
+   `eidothea recall eval <set> --set <set> --since <year>` after every change. Use the misses to choose
+   the next probe, venue or source, and report the recall figure with any landscape claim.
+2. **Triage.** `eidothea store export --tag <set> --out data/scans/<set>_store`, then
+   `eidothea build-catalog data/scans/<set>_store` writes `catalog.tsv` (every paper, scored),
    `tables.md` (growth per probe, top papers each) and `papers.jsonl.gz` (abstracts).
    `eidothea trend-counts` compares the first and last six months.
 3. **Read.** Get the full text and summaries of the shortlist, not just abstracts:
-   `eidothea fetch-fulltext --scan <scan>` then `eidothea summarize` (evidence cards; with
+   `eidothea fetch-fulltext --store --tag <set> --limit <n>` then `eidothea summarize` (evidence cards; with
    `EIDOTHEA_LLM_URL`/`EIDOTHEA_LLM_MODEL` also verified model summaries), and
    `build-catalog <scan> --summaries data/summaries`. Label every claim:
    `[V]` from a verified summary (quote and numbers checked against the full text), `[F]` full text
@@ -56,3 +62,9 @@ Eidothea answers two kinds of question. Pick the route first.
 - "Inspired by X" is not evidence. Only a measured number against a fair baseline counts.
 - Most cell-level and systems neuroscience is on bioRxiv, not arXiv.
 - Never commit PDFs or harvested data.
+
+## Through MCP
+
+`eidothea mcp` exposes all of this as tools (`overview`, `discover`, `snowball`, `scan_venues`,
+`recall_eval`, `search_papers`, `get_paper`, ...). Long tools return a job id: poll `job_status` about
+once a minute. Prefer `get_paper(view="card")` or `view="summary"` over full text.
