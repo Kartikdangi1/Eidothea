@@ -57,7 +57,7 @@ HOST_GAPS = {
     "papers.miccai.org": 0.25,
     # feeds (eidothea feeds)
     "rss.arxiv.org": 1.0,
-    "huggingface.co": 1.0,
+    "huggingface.co": 0.3,
     "ieeexplore.ieee.org": 1.0,
     "www.nature.com": 1.0,
     "www.science.org": 1.0,
@@ -162,9 +162,41 @@ class HttpError(RuntimeError):
         self.status, self.url = status, url
 
 
+def _cache_path(url: str, headers: dict[str, str]):
+    import hashlib
+
+    from eidothea.paths import data_dir
+    key = hashlib.sha256((url + "\n" + "\n".join(f"{k}:{v}" for k, v in sorted(headers.items()))).encode()).hexdigest()
+    return data_dir() / "cache" / "http" / key[:2] / key
+
+
 def request(url: str, *, method: str = "GET", headers: dict[str, str] | None = None, data: bytes | None = None,
-            timeout: float = 120, attempts: int = 6, gap: float | None = None, quiet: bool = False) -> Response:
-    """Paced request with retries on 429, 5xx and network errors. Returns the last response (any status)."""
+            timeout: float = 120, attempts: int = 6, gap: float | None = None, quiet: bool = False,
+            cache: float = 0) -> Response:
+    """Paced request with retries on 429, 5xx and network errors. Returns the last response (any status).
+
+    ``cache``: seconds a 200 answer to this GET may be reused from ``$EIDOTHEA_DATA/cache/http`` (0: never;
+    ``EIDOTHEA_HTTP_CACHE=0`` turns caching off everywhere). The key covers the URL and the headers."""
+    path = None
+    if cache and method == "GET" and data is None and config.get("EIDOTHEA_HTTP_CACHE", "1") != "0":
+        path = _cache_path(url, headers or {})
+        try:
+            if time.time() - path.stat().st_mtime < cache:
+                return Response(200, path.read_bytes(), url)
+        except OSError:
+            pass
+    resp = _request(url, method=method, headers=headers, data=data, timeout=timeout, attempts=attempts, gap=gap,
+                    quiet=quiet)
+    if path is not None and resp.ok:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(resp.body)
+        os.replace(tmp, path)
+    return resp
+
+
+def _request(url: str, *, method: str, headers: dict[str, str] | None, data: bytes | None, timeout: float,
+             attempts: int, gap: float | None, quiet: bool) -> Response:
     host = _host(pace_key(url), gap)
     hdrs = {"User-Agent": user_agent(), **(headers or {})}
     header_lines = "".join(f"{k}: {v}\n" for k, v in hdrs.items())

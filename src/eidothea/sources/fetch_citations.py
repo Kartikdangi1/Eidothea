@@ -38,8 +38,8 @@ def main() -> int:
     ap.add_argument("catalog")
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-created", default="9999-12-31", help="YYYY-MM-DD: skip papers created after this (default: none)")
-    ap.add_argument("--primary", default="cs.RO", help="only papers whose primary category matches; '' for all")  # noqa: E501
-    ap.add_argument("--skip", default=None, help="citations.tsv from an earlier run; its ids are not requested again")  # noqa: E501
+    ap.add_argument("--primary", default="cs.RO", help="only papers whose primary category matches; '' for all")
+    ap.add_argument("--skip", default=None, help="citations.tsv from an earlier run; its ids are not requested again")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -61,13 +61,13 @@ def main() -> int:
         batch = ids[n:n + CHUNK]
         res = post(batch)
         fp.write_text(json.dumps([[i, r] for i, r in zip(batch, res, strict=True)]))
-        print(f"chunk {n // CHUNK + 1}: {sum(1 for r in res if r)} found of {len(batch)}", flush=True)  # noqa: E501
+        print(f"chunk {n // CHUNK + 1}: {sum(1 for r in res if r)} found of {len(batch)}", flush=True)
     with open(out / "citations.tsv", "w") as g:
         g.write("id\tcitations\tinfluential\n")
         for fp in sorted(out.glob("chunk_*.json")):
             for i, r in json.loads(fp.read_text()):
                 if r:
-                    g.write(f"{i}\t{r.get('citationCount', 0)}\t{r.get('influentialCitationCount', 0)}\n")  # noqa: E501
+                    g.write(f"{i}\t{r.get('citationCount', 0)}\t{r.get('influentialCitationCount', 0)}\n")
     print("wrote", out / "citations.tsv")
     return 0
 

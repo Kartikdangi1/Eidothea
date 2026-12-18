@@ -15,7 +15,7 @@ uq_whitebox`` runs to build the corpus; the taxonomy then re-tags every harveste
 independently of which query found it.
 """
 
-# ruff: noqa: E501  (regex and query tables read better on one line)
+
 
 from __future__ import annotations
 

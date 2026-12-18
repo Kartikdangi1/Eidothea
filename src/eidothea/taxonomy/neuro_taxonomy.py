@@ -10,7 +10,7 @@ The clinical-imaging group is kept explicit on purpose: a large share of arXiv p
 neuroscience counts honest.
 """
 
-# ruff: noqa: E501  (regex and query tables read better on one line)
+
 
 from __future__ import annotations
 

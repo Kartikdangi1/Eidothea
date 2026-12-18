@@ -20,6 +20,9 @@ Eidothea answers two kinds of question. Pick the route first.
    papers: finds what keywords miss), and `eidothea venues scan <names>` for the field's key proceedings
    (`venues candidates` suggests which). Papers the user already has: `ingest` or `import-refs`
    (Google Scholar exports go through `import-refs`; Scholar is never scraped).
+   Then `eidothea recommend --set <set>` and `eidothea semantic find --set <set>` (papers that read
+   like the field but matched no probe: candidates for a new probe), and `eidothea enrich --tag <set>`
+   so papers without abstracts can be tagged.
    For what came out this week, before the indexes have it: `eidothea feeds watch --scan --tag <set>`
    (arXiv daily RSS, Hugging Face daily papers, bioRxiv/medRxiv, journal early access).
    For a quick look without the store, `scan-arxiv-topics --set <set>` still works.
@@ -68,5 +71,5 @@ Eidothea answers two kinds of question. Pick the route first.
 ## Through MCP
 
 `eidothea mcp` exposes all of this as tools (`overview`, `discover`, `snowball`, `scan_venues`,
-`feeds_scan`, `watch`, `recall_eval`, `search_papers`, `get_paper`, ...). Long tools return a job id: poll `job_status` about
+`feeds_scan`, `watch`, `find_missed`, `ask`, `trending`, `recall_eval`, `search_papers`, `get_paper`, ...). Long tools return a job id: poll `job_status` about
 once a minute. Prefer `get_paper(view="card")` or `view="summary"` over full text.

@@ -45,7 +45,7 @@ def export(store: Store, tag: str, out: Path) -> dict:
 
 
 def brief(p: dict) -> str:
-    return (f"{p['id']:<28} {p.get('year') or '':<5} {str(p.get('cited_by') or 0):>6}  "
+    return (f"{p['id']:<28} {p.get('year') or '':<5} {p.get('cited_by') or 0!s:>6}  "
             f"{(p.get('title') or '')[:80]}  [{(p.get('venue') or '')[:30]}]")
 
 

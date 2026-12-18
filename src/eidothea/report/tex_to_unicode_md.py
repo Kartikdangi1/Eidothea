@@ -186,7 +186,7 @@ class P:
 
 
 def atomic(t: str) -> bool:
-    return bool(re.fullmatch(r"[\w.ᵀ′]+|\S", t)) and len(t) <= 2 or bool(re.fullmatch(r"[\w.]+", t))
+    return (bool(re.fullmatch(r"[\w.ᵀ′]+|\S", t)) and len(t) <= 2) or bool(re.fullmatch(r"[\w.]+", t))
 
 
 def paren(t: str) -> str:

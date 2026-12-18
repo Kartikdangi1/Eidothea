@@ -49,7 +49,7 @@ def parse(paper_id: str, pdf: bytes, *, source: str) -> Document | None:
     for name in backends():
         try:
             doc = {"grobid": _grobid, "docling": _docling, "pymupdf": _pymupdf}[name](paper_id, pdf, source)
-        except Exception as exc:  # noqa: BLE001 - one backend failing must not stop the others
+        except Exception as exc:
             print(f"  {paper_id}: {name} failed ({exc.__class__.__name__}: {str(exc)[:80]})")
             continue
         if doc is not None and doc.usable():

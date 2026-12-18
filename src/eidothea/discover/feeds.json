@@ -100,5 +100,16 @@
   "issn": "1861-6429",
   "venue": "International Journal of Computer Assisted Radiology and Surgery",
   "default": false
+ },
+ {
+  "name": "hn",
+  "kind": "hn",
+  "days": 3,
+  "min_points": 5,
+  "hosts": [
+   "arxiv.org",
+   "doi.org",
+   "openreview.net"
+  ]
  }
 ]

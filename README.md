@@ -145,9 +145,12 @@ eidothea store search "action chunking" --tag robot_learning
 | Way | What it adds |
 |---|---|
 | `discover` | runs a probe set on every source in parallel: arXiv, OpenAlex, Semantic Scholar, Europe PMC, OpenReview (submissions, including ones under review) and bioRxiv/medRxiv/SSRN/Research Square preprints by default. Probes are written once in arXiv syntax and translated for each. Crossref, HAL, DOAJ, Zenodo, OSF Preprints, DBLP and Google Scholar (via [SerpAPI](https://serpapi.com)) are opt-in (`--sources`). Each run reports per-source health: fetched, kept, added, errors, OK/WARN/FAIL. |
-| `snowball` | follows the citation graph of the field's most cited papers through OpenAlex, backward (what they cite) and forward (what cites them). This finds papers that use different words. |
+| `snowball` | follows the citation graph of the field's most cited papers through OpenAlex (and the open OpenCitations index with `--via opencitations`), backward (what they cite) and forward (what cites them). This finds papers that use different words. A paper that matches no probe is kept only when several seeds cite it. |
+| `recommend` | Semantic Scholar's recommendations for the field's best papers: work that neither cites nor is cited by them. |
+| `semantic` | ranks by meaning (local embeddings with `eidothea[semantic]`, TF-IDF without): `semantic find --set X` lists papers in the store that read like the field but matched no probe; `similar`, `rank` and `duplicates` too. |
 | `venues` | reads whole proceedings: PMLR (CoRL, ICML), RSS, CVF, NeurIPS, ACL, MICCAI (2024, 2025 open access), and any journal or conference through OpenAlex (ICRA, IROS, RA-L, T-MRB, IJCARS, Medical Image Analysis, ...). `venues sniff URL` works out how to read a new site; `venues candidates` lists the venues your papers come from that are not registered yet. |
-| `feeds` | reads the places that publish a paper first: arXiv's daily RSS, Hugging Face daily papers, bioRxiv and medRxiv by date, and journals' early-access tables of contents (RA-L, T-RO, T-MRB, TMI, Medical Image Analysis, Science Robotics, Nature MI, Nature BME). Items that match a probe are stored; `feeds watch` lists what is new since the last watch, by probe. Of the feed papers from the last two days, 74% were not in OpenAlex yet (`feeds lead`). `feeds add-journal NAME` finds a journal's feed from its OpenAlex record; `feeds candidates` suggests feeds for the journals your papers come from. |
+| `feeds` | reads the places that publish a paper first: arXiv's daily RSS, Hugging Face daily papers, bioRxiv and medRxiv by date, and journals' early-access tables of contents (RA-L, T-RO, T-MRB, TMI, Medical Image Analysis, Science Robotics, Nature MI, Nature BME). Items that match a probe are stored; `feeds watch` lists what is new since the last watch, by probe. Of the feed papers from the last two days, 74% were not in OpenAlex yet (`feeds lead`). `feeds add-journal NAME` finds a journal's feed from its OpenAlex record; `feeds candidates` suggests feeds for the journals your papers come from. Hacker News stories that link papers, Bluesky accounts (`feeds add-bluesky`) and researchers you follow (`feeds add-author "Name"`) are feeds too; their points, likes and upvotes feed `eidothea trending`. |
+| `enrich` | fills missing abstracts (Semantic Scholar; IEEE Xplore and Springer Nature with their free keys), and records Hugging Face models and datasets and GitHub stars per paper. |
 | `ingest` | any arXiv id, DOI or paper URL, read from the `citation_*` tags publishers add for Google Scholar. |
 | `import-refs` | BibTeX, RIS or CSV, including Google Scholar exports. Scholar itself is not scraped: its terms and robots.txt forbid it. |
 
@@ -192,7 +195,7 @@ pip install -e ".[mcp]"
 claude mcp add eidothea -- eidothea mcp          # Claude Code; other clients: command "eidothea", args ["mcp"]
 ```
 
-Its 26 tools follow one pattern: compact results by default, depth on request, long work in the
+Its 32 tools follow one pattern: compact results by default, depth on request, long work in the
 background. `overview` shows what is on; `discover`, `snowball`, `scan_venues`, `fetch_fulltext`,
 `summarize` and `recall_build` start background jobs polled with `job_status` (per-source health, log
 tail); `search_papers` lists papers without text; `get_paper(id, view=...)` returns the record, the
@@ -200,6 +203,15 @@ evidence card, the verified summary, one section or the capped full text; `recal
 coverage. Both tiers work: evidence cards with no model, verified summaries with
 `EIDOTHEA_LLM_URL`/`EIDOTHEA_LLM_MODEL` set. Background jobs run as subprocesses, so they always use the
 code on disk; `check_server_freshness` says when in-process tools need a restart.
+
+### Daily digest and automation
+
+`.github/workflows/watch.yml` reads the feeds each weekday morning, runs an incremental discovery and
+opens one GitHub issue per probe set with the new papers, grouped by probe. Set the repository
+variable `EIDOTHEA_WATCH_SETS` (for example `medical_robotics robot_learning`) to turn it on. Locally:
+`eidothea feeds watch --scan --tag medical_robotics --markdown digest.md`. Stable lookups are cached
+for a day (`data/cache/http`) and `--incremental` searches only the months since the last run.
+Documentation site: `mkdocs serve` (published by `.github/workflows/docs.yml`).
 
 ## Full text and summaries
 
@@ -326,6 +338,9 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | Start here | `build` | a whole field in one go: discover, snowball, venues, feeds, ranked catalog |
 | | `doctor` | what is configured: every setting and what it unlocks, sources, model tier, store |
 | Find | `discover` | a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC, ... at once |
+| | `recommend` | papers like the field's best ones (Semantic Scholar recommendations) |
+| | `semantic` | rank by meaning; papers the probes missed; similar papers; duplicates |
+| | `enrich`, `trending` | missing abstracts, models, datasets, stars; recent papers by attention |
 | | `snowball` | papers the field's top papers cite, and papers citing them |
 | | `venues` | scan whole proceedings; sniff, add and suggest venues |
 | | `feeds` | early discovery: arXiv daily, HF papers, bio/medRxiv, journal early access; `watch`, `lead` |
@@ -352,6 +367,8 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | | `actuator-map` | papers by actuator technology |
 | Link | `graph` | build / report / export the linked literature graph |
 | Summarise | `summarize` | evidence card + verified model summary of each full text |
+| | `ask` | the passages that answer a question, and a quote-checked answer with a model server |
+| | `cite` | BibTeX, RIS or CSL-JSON of a set's papers, or straight into Zotero |
 | Serve | `mcp` | MCP server for any model (`pip install "eidothea[mcp]"`) |
 | Publish | `build-catalog` | ranked catalog and growth tables from a scan |
 | | `build-landscape-tables` | Markdown tables for a landscape document |
@@ -378,6 +395,7 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | `eidothea.summarize` | evidence cards, model summaries and their verification |
 | `eidothea.report` | catalogs, Markdown tables, BibTeX |
 | `eidothea.api`, `eidothea.pipeline` | the Python API (one function per stage); `build` and `doctor` |
+| `eidothea.semantic`, `eidothea.ask`, `eidothea.bib` | ranking by meaning; questions over full texts; citation export and Zotero |
 | `eidothea.config` | every environment setting in one place (`eidothea doctor` lists them) |
 | `eidothea.registry` | named registries with a user overlay (venues, feeds) |
 | `eidothea.arxiv`, `eidothea.http` | the arXiv client, and polite HTTP with one pace per host (every network call) |

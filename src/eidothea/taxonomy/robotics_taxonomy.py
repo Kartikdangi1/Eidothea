@@ -6,7 +6,7 @@ counting and for choosing what to read, not a classifier. Groups cover the whole
 research niche.
 """
 
-# ruff: noqa: E501  (regex and query tables read better on one line)
+
 
 from __future__ import annotations
 

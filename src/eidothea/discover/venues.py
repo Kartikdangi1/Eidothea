@@ -257,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         def one(name: str) -> tuple[str, dict]:
             try:
                 return name, scan(reg[name], store, max_papers=args.max_papers, run=run, progress=progress)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 return name, {"error": f"{exc.__class__.__name__}: {exc}"}
 
         health = {}

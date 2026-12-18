@@ -10,7 +10,7 @@ Same contract as ``robotics_taxonomy.py`` (``SUBFIELDS``, ``tag``, ``tag_title``
 ``tests/test_taxonomy.py`` enforces; they are a triage aid, not a classifier.
 """
 
-# ruff: noqa: E501  (regex tables read better on one line)
+
 
 from __future__ import annotations
 

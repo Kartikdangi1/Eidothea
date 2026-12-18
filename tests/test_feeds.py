@@ -55,7 +55,7 @@ SpringerLink (DOI): https://doi.org/10.1007/978-3-032-04971-1_1 BibTex @InProcee
 MICCAI 2025}, year = {2025}} Reviews Review #1 great"></head><body></body></html>"""
 
 
-def Resp(body, status=200):  # noqa: N802 - reads like the class it fakes
+def Resp(body, status=200):
     return http.Response(status, body.encode() if isinstance(body, str) else body, "https://fake")
 
 
@@ -94,7 +94,12 @@ def test_feed_scan_keeps_probe_matches_skips_replacements_and_watch_reports(tmp_
     rep = feeds.watch(store, since="2000-01-01T00:00:00", tag="medical_robotics")
     assert rep["new_tagged"] == 2
     assert any(it["sources"] == ["feed:t-arxiv"] for items in rep["by_probe"].values() for it in items)
-    again = feeds.watch(store)                                              # the mark moved: nothing new
+    again = feeds.watch(store, tag="medical_robotics")                     # the mark moved: nothing new
+    assert again["new_tagged"] == 0
+    assert feeds.watch(store, since="2000-01-01T00:00:00")["new_tagged"] == 2  # each tag keeps its own mark
+    md = feeds.digest(rep, title="T")
+    assert md.startswith("# T") and "](https://arxiv.org/abs/2612.00001)" in md
+    again = feeds.watch(store, tag="medical_robotics")
     assert again["new_tagged"] == 0
 
 
@@ -124,7 +129,7 @@ def test_builtin_feeds_are_well_formed():
     reg = feeds.registry()
     assert {"arxiv-cs", "hf-daily", "medrxiv", "ieee-tmrb"} <= set(reg)
     for f in reg.values():
-        assert f.get("kind", "rss") in ("rss", "hf-daily", "rxiv", "crossref-issn")
+        assert f.get("kind", "rss") in ("rss", "hf-daily", "rxiv", "crossref-issn", "hn", "bluesky", "authors")
         assert "export.arxiv.org" not in f.get("url", "")    # arXiv's RSS lives on rss.arxiv.org
 
 

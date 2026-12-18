@@ -1,0 +1,39 @@
+site_name: Eidothea
+site_description: Reproducible literature landscapes
+repo_url: https://github.com/Kartikdangi1/eidothea
+edit_uri: ""
+theme:
+  name: material
+  features: [navigation.sections, navigation.top, content.code.copy, search.suggest]
+  palette:
+    - scheme: default
+      toggle: {icon: material/brightness-7, name: Dark mode}
+    - scheme: slate
+      toggle: {icon: material/brightness-4, name: Light mode}
+nav:
+  - Home: index.md
+  - Guide:
+      - Getting started: guide/getting-started.md
+      - Finding papers: guide/finding.md
+      - Reading papers: guide/reading.md
+      - Automation and MCP: guide/automation.md
+      - Configuration: guide/configuration.md
+  - Python API: api.md
+exclude_docs: |
+  landscapes/
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            show_source: false
+            show_root_heading: false
+            members_order: source
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.superfences
+  - toc:
+      permalink: true

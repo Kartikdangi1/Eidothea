@@ -2,6 +2,7 @@
 
 import gzip
 import io
+import itertools
 import json
 import shutil
 import tarfile
@@ -185,7 +186,7 @@ def test_hosts_are_paced_separately():
         t.join()
     for times in starts.values():
         times.sort()
-        assert all(b - a >= gap * 0.9 for a, b in zip(times, times[1:], strict=False))
+        assert all(b - a >= gap * 0.9 for a, b in itertools.pairwise(times))
     assert time.monotonic() - t0 < gap * 3.5   # the two hosts ran side by side, not one after the other
 
 

@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from eidothea.taxonomy import load as load_taxonomy
-from eidothea.taxonomy.robotics_taxonomy import (  # noqa: E402, F401  (defaults; main() may swap them)
+from eidothea.taxonomy.robotics_taxonomy import (  # noqa: F401  (defaults; main() may swap them)
     SUBFIELDS,
     tag_title,
 )
@@ -31,10 +31,10 @@ def main() -> int:
     ap.add_argument("analysis")
     ap.add_argument("--citations", default=None)
     ap.add_argument("--topics", default=None)
-    ap.add_argument("--max-month", default=None, help="YYYY-MM: newest paper month eligible for citation ranking (default: all)")  # noqa: E501
+    ap.add_argument("--max-month", default=None, help="YYYY-MM: newest paper month eligible for citation ranking (default: all)")
     ap.add_argument("--per-field", type=int, default=4)
-    ap.add_argument("--taxonomy", default="robotics_taxonomy", help="module with SUBFIELDS and tag_title")  # noqa: E501
-    ap.add_argument("--primary", default="cs.RO", help="primary category named in the citation heading")  # noqa: E501
+    ap.add_argument("--taxonomy", default="robotics_taxonomy", help="module with SUBFIELDS and tag_title")
+    ap.add_argument("--primary", default="cs.RO", help="primary category named in the citation heading")
     args = ap.parse_args()
     global SUBFIELDS, tag_title
     mod = load_taxonomy(args.taxonomy)
@@ -47,12 +47,12 @@ def main() -> int:
     quarters: dict[str, int] = {}
     for m, n in months.items():
         y, mo = m.split("-")
-        quarters[f"{y} Q{(int(mo) - 1) // 3 + 1}"] = quarters.get(f"{y} Q{(int(mo) - 1) // 3 + 1}", 0) + n  # noqa: E501
+        quarters[f"{y} Q{(int(mo) - 1) // 3 + 1}"] = quarters.get(f"{y} Q{(int(mo) - 1) // 3 + 1}", 0) + n
     out += ["| quarter | papers |", "|---|---|"] + [f"| {q} | {n:,} |" for q, n in quarters.items()]
     out += ["", f"Total {s['n_papers']:,} papers first submitted since {s['since']}; "
             f"{s['untagged']:,} ({s['untagged'] / s['n_papers']:.1%}) match no subfield.", ""]
 
-    out += ["| group | subfield | papers | share first 12 mo | share last 12 mo | change | with code |",  # noqa: E501
+    out += ["| group | subfield | papers | share first 12 mo | share last 12 mo | change | with code |",
             "|---|---|---|---|---|---|---|"]
     for sid, g, label, _ in SUBFIELDS:
         f = s["subfields"][sid]
@@ -71,8 +71,8 @@ def main() -> int:
             for r in csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE):
                 tags[r["id"]] = set(r["tags"].split(",")) if r["tags"] else set()
                 meta[r["id"]] = r
-        out += [f"Most cited papers per subfield (Semantic Scholar counts; {args.primary} primary, title matches the "  # noqa: E501
-                f"subfield, first submitted up to {args.max_month or 'now'}; counts of recent papers are small):", ""]  # noqa: E501
+        out += [f"Most cited papers per subfield (Semantic Scholar counts; {args.primary} primary, title matches the "
+                f"subfield, first submitted up to {args.max_month or 'now'}; counts of recent papers are small):", ""]
         for sid, _g, label, _ in SUBFIELDS:
             rows = []
             for pid, (c, inf) in cites.items():
@@ -84,7 +84,7 @@ def main() -> int:
             rows.sort(reverse=True)
             if rows:
                 out.append(f"* **{label}**: " + "; ".join(
-                    f"[{pid}](https://arxiv.org/abs/{pid}) ({c}) {t[:70]}" for c, _i, pid, t in rows[:args.per_field]))  # noqa: E501
+                    f"[{pid}](https://arxiv.org/abs/{pid}) ({c}) {t[:70]}" for c, _i, pid, t in rows[:args.per_field]))
         out.append("")
 
     if args.topics and Path(args.topics).exists():
@@ -92,7 +92,7 @@ def main() -> int:
         wins = [w for w, _ in next(iter(c.values()))["windows"]]
         out += ["| probe | total | " + " | ".join(wins) + " |", "|---|---|" + "---|" * len(wins)]
         for name, v in c.items():
-            out.append(f"| {name} | {v['total']} | " + " | ".join(str(n) for _, n in v["windows"]) + " |")  # noqa: E501
+            out.append(f"| {name} | {v['total']} | " + " | ".join(str(n) for _, n in v["windows"]) + " |")
         out.append("")
     print("\n".join(out))
     return 0

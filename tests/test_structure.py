@@ -53,7 +53,7 @@ def test_registry_overlay_add_and_remove(tmp_path, monkeypatch):
 @pytest.mark.parametrize("name", TAXONOMIES)
 def test_every_taxonomy_uses_the_shared_tagger(name):
     mod = load_taxonomy(name)
-    first_id, _g, _l, rx = mod.SUBFIELDS[0]
+    _first_id, _g, _l, _rx = mod.SUBFIELDS[0]
     assert callable(mod.tag) and callable(mod.tag_title)
     assert mod.tag("", "") == [] or isinstance(mod.tag("", ""), list)
     assert set(groups(mod.SUBFIELDS)) == {g for _i, g, _l, _r in mod.SUBFIELDS}
@@ -79,7 +79,7 @@ def test_probe_set_venues_are_registered():
 
 def test_api_search_and_get_paper(tmp_path):
     store = api.open_store(tmp_path / "p.db")
-    pid, _ = store.upsert({"title": "Diffusion Policy for Robots", "arxiv": "2501.00002", "year": 2025},
+    _pid, _ = store.upsert({"title": "Diffusion Policy for Robots", "arxiv": "2501.00002", "year": 2025},
                           "arxiv", "robot_learning/flow")
     assert [p["title"] for p in api.search(store, tag="robot_learning")] == ["Diffusion Policy for Robots"]
     paper = api.get_paper(store, "arXiv:2501.00002")
@@ -106,13 +106,24 @@ def test_build_runs_stages_reports_failures_and_saves(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "scan_feeds", broken_feeds)
     monkeypatch.setattr(api, "snowball", lambda store, set_name, **kw: calls.append("snowball") or
                         {"seeds": 1, "candidates": 0, "kept": 0, "added": 0, "dropped": 0, "cost_usd": 0})
+    monkeypatch.setattr(api, "recommend", lambda store, set_name, **kw: {"recommended": 3, "kept": 1, "added": 1})
+    monkeypatch.setattr(api, "enrich", lambda store, tag, **kw: {"abstracts": {"missing": 0, "filled": 0}})
     store = api.open_store(tmp_path / "p.db")
     report = pipeline.build(store, "medical_robotics", venues=["tmrb-2025"])
     st = report["stages"]
-    assert [k for k in st] == ["discover", "venues", "feeds", "snowball", "catalog", "fulltext", "summarize"]
+    assert list(st) == ["discover", "venues", "feeds", "snowball", "recommend", "enrich", "catalog", "fulltext",
+                               "summarize"]
+    assert st["recommend"]["added"] == 1
     assert st["discover"]["added"] == 1 and st["venues"]["added"] == 2
     assert st["feeds"]["status"] == "FAIL" and "feed host down" in st["feeds"]["result"]["error"]
     assert st["catalog"]["status"] == "OK" and st["fulltext"]["status"] == "skipped"
     assert report["status"] == "FAIL" and report["tagged"] == 1 and ("venues", ["tmrb-2025"]) in calls
     assert json.loads(open(report["report"]).read())["set"] == "medical_robotics"
     assert "feeds" in pipeline.format_build(report)
+
+
+def test_configuration_page_lists_every_setting():
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "docs" / "guide" / "configuration.md").read_text()
+    missing = [s.name for s in config.SETTINGS if f"`{s.name}`" not in page]
+    assert not missing, f"regenerate docs/guide/configuration.md: {missing}"

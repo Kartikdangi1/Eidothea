@@ -6,6 +6,29 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Semantic search (`eidothea semantic rank|find|similar|duplicates|index`): local sentence embeddings
+  (`eidothea[semantic]`, default `BAAI/bge-small-en-v1.5`, cached in the store) or TF-IDF without
+  dependencies. `find` lists papers that read like a field but matched none of its probes.
+- More routes from known papers: `snowball --via opencitations` (the open OpenCitations index) and
+  `eidothea recommend` (Semantic Scholar recommendations, falling back to one seed at a time when
+  rate-limited).
+- Sources: `ieee` and `springer` (free keys), `clinicaltrials` (ClinicalTrials.gov) and `datacite`
+  (datasets and software), all opt-in.
+- Feeds: Hacker News stories that link papers, Bluesky accounts (`feeds add-bluesky`), followed
+  researchers (`feeds add-author`, through OpenAlex and arXiv). Attention signals (HN points, Hugging
+  Face upvotes, Bluesky likes) in a new `signals` table; `eidothea trending` ranks recent papers by them.
+- `eidothea enrich`: missing abstracts (Semantic Scholar, IEEE, Springer), Hugging Face models,
+  datasets and Spaces per arXiv paper, GitHub stars. `build` now also runs `recommend` and abstract
+  enrichment.
+- `eidothea ask`: BM25 (and embedding) retrieval over full-text paragraphs, and with a model server an
+  answer whose quotes are checked against the passages they cite.
+- `eidothea cite`: BibTeX, RIS and CSL-JSON export, and `--zotero` to create items through the Zotero API.
+- `feeds watch --markdown` digests with one watch mark per tag, and `.github/workflows/watch.yml`, a
+  daily digest issue per probe set (off until `EIDOTHEA_WATCH_SETS` is set).
+- `--incremental` for `discover` and `build`; a response cache in `http` for stable lookups.
+- MCP tools `recommend`, `enrich`, `find_missed`, `similar_papers`, `trending`, `ask`.
+- Release workflow (PyPI trusted publishing), documentation site (mkdocs with the API reference),
+  mypy on the core modules and a broader ruff rule set in CI.
 - `eidothea build <set>`: a whole field in one command. Discover, venue scans and feeds run at the
   same time, then snowballing and the ranked catalog; full texts and summaries on request. Prints a
   stage table and saves the report in `runs/`. Probe sets name their venues in `VENUES`.
@@ -52,6 +75,8 @@ and the project uses [semantic versioning](https://semver.org/).
 - `body-map`, `robot-map` and `actuator-map` take their corpora as arguments; date defaults are relative to today.
 
 ### Fixed
+- Snowballing no longer keeps papers that merely cite several famous seed papers (a remote-sensing
+  paper citing U-Net and ViT is not medical robotics): unmatched papers must be cited by the seeds.
 - `fetch-references` sent the Semantic Scholar key on curl's command line (visible in the process
   list); it now goes on stdin like every other request.
 - The MCP `feeds_scan` tool could not start its job.

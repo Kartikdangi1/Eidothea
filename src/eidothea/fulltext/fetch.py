@@ -73,7 +73,7 @@ def fetch_one(paper: Paper, chain: list[Source]) -> tuple[Document | None, list[
         tried.append(src.name)
         try:
             doc = src.fetch(paper)
-        except Exception as exc:  # noqa: BLE001 - a broken source must not stop the run
+        except Exception as exc:
             tried[-1] += f" ({exc.__class__.__name__})"
             continue
         if doc is None:

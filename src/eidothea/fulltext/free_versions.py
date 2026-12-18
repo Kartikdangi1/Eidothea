@@ -222,10 +222,7 @@ def readme_links(readme: str, owner: str, repo: str) -> list[dict]:
         a = norm_arxiv(url)
         if a:
             out.append({"arxiv": a, "url": url})
-        elif url.lower().endswith(".pdf") and (any(host.endswith(h) for h in PAPER_HOSTS)
-                                               or host == f"{owner.lower()}.github.io"
-                                               or url.startswith(f"https://github.com/{owner}/{repo}/")
-                                               or url.startswith(f"https://raw.githubusercontent.com/{owner}/{repo}/")):
+        elif url.lower().endswith(".pdf") and (any(host.endswith(h) for h in PAPER_HOSTS) or host == f"{owner.lower()}.github.io" or url.startswith((f"https://github.com/{owner}/{repo}/", f"https://raw.githubusercontent.com/{owner}/{repo}/"))):
             out.append({"url": url})
     seen, uniq = set(), []
     for x in out:

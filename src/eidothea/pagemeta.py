@@ -101,7 +101,7 @@ def parse(html: str, url: str = "") -> dict:
     try:
         p.feed(html)
         p.close()
-    except Exception:  # noqa: BLE001 - malformed pages still yield what was parsed
+    except Exception:
         pass
     m = p.meta
 

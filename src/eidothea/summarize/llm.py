@@ -101,6 +101,23 @@ def parse_json(text: str) -> dict:
     raise ValueError("no JSON object in the model's answer")
 
 
+def chat_json(system: str, user: str, *, timeout: float = 600, max_tokens: int = 2000) -> tuple[dict, str]:
+    """One JSON answer from the configured model server: ``(parsed object, model name)``. Raises on failure."""
+    c = config()
+    payload = {"model": c["model"], "messages": [{"role": "system", "content": system},
+                                                 {"role": "user", "content": user}],
+               "temperature": 0, "max_tokens": max_tokens, "response_format": {"type": "json_object"}}
+    url = f"{c['url']}/chat/completions"
+    try:
+        resp = _post(url, payload, c["key"], timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 400:
+            raise
+        payload.pop("response_format")            # servers without JSON mode
+        resp = _post(url, payload, c["key"], timeout)
+    return parse_json(resp["choices"][0]["message"]["content"]), resp.get("model", c["model"])
+
+
 def summarize(title: str, text: str, *, max_chars: int = 60000, timeout: float = 600,
               max_tokens: int = 2500) -> dict:
     """``{"fields": {name: [{"claim", "quote"}]}, "model", "truncated", "usage"}``. Raises on failure."""

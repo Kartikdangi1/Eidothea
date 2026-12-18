@@ -14,7 +14,7 @@ Same contract as ``robotics_taxonomy.py`` (``SUBFIELDS``, ``tag``, ``tag_title``
 Regexes are lowercase ASCII, as ``tests/test_taxonomy.py`` enforces.
 """
 
-# ruff: noqa: E501  (regex tables read better on one line)
+
 
 from __future__ import annotations
 

@@ -137,8 +137,8 @@ class BlockedSource(Source):
 def test_run_sources_tag_filter_and_health(tmp_path):
     store, tagger, progress = Store(tmp_path / "p.db"), run.Tagger(["robot_learning"]), run.Progress(str(tmp_path / "pr.json"), "r")
     probes = {"flow_matching_diffusion_policies_manipulation": "abs:x", "libero_benchmark_manipulation_methods": "abs:y"}
-    common = dict(set_name="robot_learning", start="2025-01", end="2025-12", limit=10, store=store, tagger=tagger,
-                  run="r", progress=progress)
+    common = {'set_name': "robot_learning", 'start': "2025-01", 'end': "2025-12", 'limit': 10, 'store': store, 'tagger': tagger,
+                  'run': "r", 'progress': progress}
     h = run.run_source(FakeSource(), probes, **common)
     assert (h["queries"], h["fetched"], h["kept"], h["added"], h["status"]) == (2, 4, 4, 2, "OK")
     pid = store.resolve("2501.00002")
@@ -192,7 +192,7 @@ def test_recall_eval_counts_sources_and_misses(tmp_path, monkeypatch):
     monkeypatch.setenv("EIDOTHEA_DATA", str(tmp_path))
     store = Store(tmp_path / "p.db")
     store.upsert({"title": "Diffusion Policy for Robots", "arxiv": "2501.00002", "year": 2025}, "arxiv", "rl/x")
-    pid, _ = store.upsert({"title": "Stein Variational Search Methods", "doi": "10.1/s", "year": 2024}, "snowball:backward")
+    _pid, _ = store.upsert({"title": "Stein Variational Search Methods", "doi": "10.1/s", "year": 2024}, "snowball:backward")
     recall.merge_truth("t", [{"title": "Diffusion policy for robots", "year": 2025, "venue": "CoRL"},
                              {"title": "Stein Variational Search Methods", "doi": "10.1/S", "year": 2024, "venue": "J. Robots"},
                              {"title": "A Paper Nobody Found At All", "year": 2023}], "survey:s1")

@@ -13,10 +13,12 @@ how long it took:
 3. ``venues``    whole proceedings: the set's ``VENUES`` (or ``--venues``)
 4. ``feeds``     today's papers from arXiv, Hugging Face, bio/medRxiv and journal early access
 
-(1, 3 and 4 run at the same time; 2 starts when 1 is done.)
-5. ``catalog``   the set's papers exported and ranked (``catalog.tsv``, ``tables.md``)
-6. ``fulltext``  full texts of the N most cited papers (``--fulltext N``; off by default)
-7. ``summarize`` evidence cards, plus model summaries when a model server is set (``--summarize``)
+(1, 3 and 4 run at the same time; 2 starts when 1 is done, then 5 to 9 in order.)
+5. ``recommend`` Semantic Scholar's recommendations for the set's best papers
+6. ``enrich``    missing abstracts filled in (Semantic Scholar; IEEE and Springer with their keys)
+7. ``catalog``   the set's papers exported and ranked (``catalog.tsv``, ``tables.md``)
+8. ``fulltext``  full texts of the N most cited papers (``--fulltext N``; off by default)
+9. ``summarize`` evidence cards, plus model summaries when a model server is set (``--summarize``)
 
 A stage that fails is reported and the next one still runs. The report is saved as
 ``$EIDOTHEA_DATA/runs/build-<set>-<time>.json``.
@@ -36,7 +38,7 @@ from eidothea.paths import data_dir
 from eidothea.probes import sets
 from eidothea.store import Store
 
-STAGES = ("discover", "snowball", "venues", "feeds", "catalog", "fulltext", "summarize")
+STAGES = ("discover", "snowball", "venues", "feeds", "recommend", "enrich", "catalog", "fulltext", "summarize")
 
 
 def _added_by(out) -> int | str:
@@ -54,22 +56,22 @@ def _added_by(out) -> int | str:
 def build(store: Store, set_name: str, *, start: str | None = None, end: str | None = None,
           sources: list[str] | None = None, per_query: int = 200, venues: list[str] | None = None,
           seeds: int = 50, fulltext: int = 0, summarize: bool = False, skip: tuple[str, ...] = (),
-          top: int = 8) -> dict:
+          top: int = 8, incremental: bool = False) -> dict:
     """Run every stage for ``set_name`` on ``store``; returns per-stage results and timings."""
     mod = sets.load(set_name)
     venues = list(venues if venues is not None else sets.venues(mod))
-    skip = set(skip) | ({"fulltext"} if not fulltext else set()) | ({"summarize"} if not summarize else set())
+    skipped = set(skip) | ({"fulltext"} if not fulltext else set()) | ({"summarize"} if not summarize else set())
     report: dict = {"set": set_name, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "stages": {}}
 
     def stage(name: str, fn) -> None:
-        if name in skip:
+        if name in skipped:
             report["stages"][name] = {"status": "skipped"}
             return
         print(f"== {name}: started", file=sys.stderr, flush=True)
         t0 = time.time()
         try:
             out, status = fn(), "OK"
-        except Exception as e:  # noqa: BLE001 - one failed stage must not stop the build
+        except Exception as e:
             out, status = {"error": f"{type(e).__name__}: {e}"}, "FAIL"
             traceback.print_exc(file=sys.stderr)
         report["stages"][name] = {"status": status, "added": _added_by(out), "seconds": round(time.time() - t0, 1),
@@ -79,12 +81,12 @@ def build(store: Store, set_name: str, *, start: str | None = None, end: str | N
     from eidothea import api
 
     if not venues:
-        skip.add("venues")
+        skipped.add("venues")
     # discover, venues and feeds are independent, so they run at once (each host keeps its own pace);
     # snowball seeds from what discover found, so it waits for it
     first = {
         "discover": lambda: _brief_discover(api.discover(store, set_name, sources=sources, start=start, end=end,
-                                                         per_query=per_query)),
+                                                         per_query=per_query, incremental=incremental)),
         "venues": lambda: api.scan_venues(store, venues),
         "feeds": lambda: {n: {k: h[k] for k in ("fetched", "kept", "added", "error")}
                           for n, h in api.scan_feeds(store).items()},
@@ -93,6 +95,8 @@ def build(store: Store, set_name: str, *, start: str | None = None, end: str | N
         list(pool.map(lambda kv: stage(*kv), first.items()))
     report["stages"] = {k: report["stages"][k] for k in first}
     stage("snowball", lambda: api.snowball(store, set_name, seeds=seeds))
+    stage("recommend", lambda: api.recommend(store, set_name, seeds=min(seeds, 50)))
+    stage("enrich", lambda: api.enrich(store, set_name, steps=("abstracts",), limit=500)["abstracts"])
     out_dir = data_dir() / "scans" / f"{set_name}_store"
 
     def catalog() -> dict:
@@ -196,12 +200,14 @@ def main_build(argv: list[str] | None = None) -> int:
     ap.add_argument("--fulltext", type=int, default=0, metavar="N", help="fetch full texts of the N most cited")
     ap.add_argument("--summarize", action="store_true", help="evidence cards and model summaries")
     ap.add_argument("--skip", nargs="*", default=[], choices=STAGES, help="stages to leave out")
+    ap.add_argument("--incremental", action="store_true",
+                    help="discover only the months since this set's last run (fewer records; same number of requests)")
     ap.add_argument("--store", help="paper store (default: $EIDOTHEA_DATA/papers.db)")
     ap.add_argument("--json", action="store_true", help="print the full report as JSON")
     args = ap.parse_args(argv)
     report = build(Store(args.store), args.set, start=args.start, end=args.end, sources=args.sources,
                    per_query=args.per_query, venues=args.venues, seeds=args.seeds, fulltext=args.fulltext,
-                   summarize=args.summarize, skip=tuple(args.skip))
+                   summarize=args.summarize, skip=tuple(args.skip), incremental=args.incremental)
     print(json.dumps(report, indent=1, default=str) if args.json else format_build(report))
     return 0 if report["status"] == "OK" else 1
 

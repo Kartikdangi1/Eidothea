@@ -58,7 +58,7 @@ def summarize_doc(doc: Document, *, use_model: bool, max_chars: int) -> dict:
     t0 = time.monotonic()
     try:
         m = llm.summarize(doc.title, doc.text(), max_chars=max_chars)
-    except Exception as exc:  # noqa: BLE001 - one failed call must not stop the run
+    except Exception as exc:
         result["model_error"] = f"{exc.__class__.__name__}: {str(exc)[:200]}"
         return result
     paper = verify.Paper(doc.text())

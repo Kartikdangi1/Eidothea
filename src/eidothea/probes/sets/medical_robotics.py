@@ -9,7 +9,7 @@ registration, and medical foundation models. Venues worth scanning alongside: ``
 ``miccai-2024``, ``tmrb-2025``, ``ijcars-2025`` and ``media-2025`` (``eidothea venues list``).
 """
 
-# ruff: noqa: E501  (query tables read better on one line)
+
 
 _ROBOT = '(abs:robot* OR abs:"robot-assisted" OR abs:manipulator*)'
 

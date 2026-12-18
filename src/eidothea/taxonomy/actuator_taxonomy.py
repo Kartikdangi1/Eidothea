@@ -10,7 +10,7 @@ A principle -> B transmission -> C compliance -> D motor and materials -> E sens
 electronics -> F system level (how the pieces are combined, modelled and learned against).
 """
 
-# ruff: noqa: E501  (regex tables read better on one line)
+
 
 from __future__ import annotations
 

@@ -51,7 +51,7 @@ probe sets ──> probes/sets/<field>.py     taxonomies ──> taxonomy/<field
 
 1. Open an issue first for larger changes, so we can agree on the approach.
 2. Keep a PR to one topic; update `CHANGELOG.md` under *Unreleased*.
-3. Make sure `pytest -q` and the ruff check pass.
+3. Make sure `pytest -q`, `ruff check src tests` and `mypy` pass (CI runs all three).
 
 By contributing you agree that your contribution is licensed under the MIT licence of this
 repository, and that you will follow the [Code of Conduct](CODE_OF_CONDUCT.md).

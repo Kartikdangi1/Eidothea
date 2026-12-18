@@ -120,14 +120,15 @@ class OpenAlexSource(Source):
         self.cost = 0.0
         self._lock = threading.Lock()
 
-    def get(self, **params) -> dict:
-        resp = http.get(f"{OPENALEX}?{urllib.parse.urlencode(openalex_params(**params), safe=':|,()')}", attempts=5)
+    def get(self, cache: float = 0, **params) -> dict:
+        resp = http.get(f"{OPENALEX}?{urllib.parse.urlencode(openalex_params(**params), safe=':|,()')}", attempts=5,
+                        cache=cache)
         data = _json(resp)
         with self._lock:
             self.cost += float((data.get("meta") or {}).get("cost_usd") or 0)
         return data
 
-    def pages(self, filters: str, limit: int, sort: str = "") -> list[dict]:
+    def pages(self, filters: str, limit: int, sort: str = "", cache: float = 0) -> list[dict]:
         """Up to ``limit`` records. Cursor paging needs an API key; without one, ``page=`` paging is used
         (OpenAlex serves the first 10,000 results that way). Records fetched before a failing page are kept."""
         out: list[dict] = []
@@ -142,7 +143,7 @@ class OpenAlexSource(Source):
             if sort:
                 params["sort"] = sort
             try:
-                data = self.get(**params)
+                data = self.get(cache=cache, **params)
             except (RuntimeError, Blocked):
                 if out:
                     break
@@ -174,14 +175,29 @@ class OpenAlexSource(Source):
         several requests at once (the host's pace still applies)."""
         chunks = ["|".join(ids[i:i + 100]) for i in range(0, len(ids), 100)]
         with ThreadPoolExecutor(max_workers=6) as pool:
-            parts = list(pool.map(lambda c: self.pages(f"{key}:{c}", 200), chunks))
+            parts = list(pool.map(lambda c: self.pages(f"{key}:{c}", 200, cache=DAY), chunks))
         return [r for part in parts for r in part]
 
     def citing(self, openalex_id: str, limit: int) -> list[dict]:
-        return self.pages(f"cites:{openalex_id}", limit, sort="cited_by_count:desc")
+        return self.pages(f"cites:{openalex_id}", limit, sort="cited_by_count:desc", cache=DAY)
 
 
 # ----------------------------------------------------------------------------------------- Semantic Scholar
+
+DAY = 86400.0   # how long stable lookups (works by id, citing lists) are reused from the response cache
+S2_FIELDS = "title,year,publicationDate,externalIds,venue,authors,abstract,citationCount,openAccessPdf,url"
+
+
+def s2_record(p: dict) -> dict:
+    """A store record from a Semantic Scholar paper object."""
+    ext = p.get("externalIds") or {}
+    return {"title": p.get("title") or "", "s2": p.get("paperId"), "doi": ext.get("DOI") or "",
+            "arxiv": ext.get("ArXiv") or "", "pmid": str(ext.get("PubMed") or ""),
+            "year": p.get("year"), "date": p.get("publicationDate") or "", "venue": p.get("venue"),
+            "authors": [a.get("name", "") for a in p.get("authors") or []][:30],
+            "abstract": p.get("abstract") or "", "cited_by": p.get("citationCount"),
+            "pdf_url": (p.get("openAccessPdf") or {}).get("url") or "", "url": p.get("url")}
+
 
 class SemanticScholarSource(Source):
     name = "s2"
@@ -193,22 +209,14 @@ class SemanticScholarSource(Source):
         if not q:
             return []
         headers = config.s2_headers()
-        params = {"query": q, "fields": "title,year,publicationDate,externalIds,venue,authors,abstract,"
-                                        "citationCount,openAccessPdf,url",
+        params = {"query": q, "fields": S2_FIELDS,
                   "publicationDateOrYear": f"{start}:{end}"}
         out, token = [], None
         while len(out) < limit:
             if token:
                 params["token"] = token
             data = _json(http.get(f"{self.URL}?{urllib.parse.urlencode(params)}", headers=headers, attempts=4))
-            for p in data.get("data") or []:
-                ext = p.get("externalIds") or {}
-                out.append({"title": p.get("title") or "", "s2": p.get("paperId"), "doi": ext.get("DOI") or "",
-                            "arxiv": ext.get("ArXiv") or "", "pmid": str(ext.get("PubMed") or ""),
-                            "year": p.get("year"), "date": p.get("publicationDate") or "", "venue": p.get("venue"),
-                            "authors": [a.get("name", "") for a in p.get("authors") or []][:30],
-                            "abstract": p.get("abstract") or "", "cited_by": p.get("citationCount"),
-                            "pdf_url": (p.get("openAccessPdf") or {}).get("url") or "", "url": p.get("url")})
+            out += [s2_record(p) for p in data.get("data") or []]
             token = data.get("token")
             if not token or not data.get("data"):
                 break
@@ -365,7 +373,7 @@ class OpenReviewSource(Source):
             notes = data.get("notes") or []
             for n in notes:
                 c = n.get("content") or {}
-                v = lambda k: (c.get(k) or {}).get("value") if isinstance(c.get(k), dict) else c.get(k)  # noqa: E731
+                v = lambda k: (c.get(k) or {}).get("value") if isinstance(c.get(k), dict) else c.get(k)  # noqa: B023, E731
                 year = int(time.strftime("%Y", time.gmtime((n.get("cdate") or n.get("tcdate") or 0) / 1000))) \
                     if n.get("cdate") or n.get("tcdate") else None
                 if not v("title") or (year and not y0 <= year <= y1):
@@ -426,7 +434,7 @@ class HalSource(Source):
         data = _json(http.get(f"{self.URL}?{urllib.parse.urlencode(params)}", attempts=3))
         out = []
         for d in (data.get("response") or {}).get("docs") or []:
-            first = lambda k: (d.get(k) or [""])[0] if isinstance(d.get(k), list) else d.get(k) or ""  # noqa: E731
+            first = lambda k: (d.get(k) or [""])[0] if isinstance(d.get(k), list) else d.get(k) or ""  # noqa: B023, E731
             out.append({"title": first("en_title_s") or first("title_s"), "abstract": first("en_abstract_s") or
                         first("abstract_s"), "doi": d.get("doiId_s") or "", "arxiv": d.get("arxivId_s") or "",
                         "date": d.get("producedDate_s") or "", "authors": d.get("authFullName_s") or [],
@@ -517,6 +525,9 @@ class OsfPreprintsSource(Source):
 ALL = {s.name: s for s in (ArxivSource, OpenAlexSource, SemanticScholarSource, EuropePmcSource, OpenReviewSource,
                            PreprintServersSource, CrossrefSource, HalSource, DoajSource, ZenodoSource, OsfPreprintsSource,
                            DblpSource, ScholarSource)}
+
+
+from eidothea.discover import more_sources as _more  # noqa: E402,F401  (registers ieee, springer, ...)
 
 
 def make(names: list[str] | None = None) -> list[Source]:

@@ -38,11 +38,11 @@ from pathlib import Path
 
 from eidothea import dates
 from eidothea.taxonomy import load as load_taxonomy
-from eidothea.taxonomy.robotics_taxonomy import SUBFIELDS, tag, tag_title  # noqa: E402
+from eidothea.taxonomy.robotics_taxonomy import SUBFIELDS, tag, tag_title
 
 TOP_VENUE = re.compile(
     r"\b(corl|rss|icra|iros|humanoids|cvpr|iccv|eccv|neurips|nips|iclr|icml|aaai|ijcai|siggraph|"
-    r"ra-l|t-ro|tro\b|ijrr|science robotics|nature|science\b|tpami|tmlr|jmlr|t-ase|tase|mechatronics|"  # noqa: E501
+    r"ra-l|t-ro|tro\b|ijrr|science robotics|nature|science\b|tpami|tmlr|jmlr|t-ase|tase|mechatronics|"
     r"ieee transactions|neuron|elife|plos|pnas|neuroimage|neuroscience|cerebral cortex|"
     r"neural computation|cosyne|cogsci|cell reports|current biology)\b", re.I)
 PRIZE = re.compile(r"best (paper|student|systems|demo)|award|oral|spotlight|finalist", re.I)

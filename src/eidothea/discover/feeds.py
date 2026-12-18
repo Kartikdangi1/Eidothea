@@ -101,7 +101,7 @@ def parse_feed(xml_text: str, feed: dict | None = None) -> list[dict]:
             f.setdefault(name, []).append(child.text or "")
 
         def one(*names: str) -> str:
-            return next((f[n][0] for n in names if f.get(n) and (f[n][0] or "").strip()), "")
+            return next((f[n][0] for n in names if f.get(n) and (f[n][0] or "").strip()), "")  # noqa: B023
 
         title = _text(one("title"))
         link = (link or one("link", "guid", "id") or item.get("{http://www.w3.org/1999/02/22-rdf-syntax-ns#}about",
@@ -148,7 +148,7 @@ def _hf_records(items: list) -> list[dict]:
         out.append({"title": _text(p["title"]), "abstract": _text(p.get("summary")), "arxiv": norm_arxiv(p.get("id")),
                     "authors": [a.get("name", "") for a in p.get("authors") or []][:30],
                     "date": _date(p.get("publishedAt") or ""), "url": f"https://huggingface.co/papers/{p.get('id')}",
-                    "upvotes": p.get("upvotes")})
+                    "_signals": [("hf_upvotes", p.get("upvotes") or 0, f"https://huggingface.co/papers/{p.get('id')}")]})
     return out
 
 
@@ -229,7 +229,121 @@ def fetch(feed: dict, *, days: int | None = None) -> list[dict]:
                         "year": parts[0], "date": "-".join(f"{p:02d}" for p in parts if p),
                         "url": it.get("URL", "")})
         return out
+    if kind == "hn":
+        return _hn(feed, days or feed.get("days", 3))
+    if kind == "bluesky":
+        return _bluesky(feed, days or feed.get("days", 7))
+    if kind == "authors":
+        return _authors(feed, days or feed.get("days", 30))
     raise ValueError(f"unknown feed kind {kind!r}")
+
+
+ARXIV_IN_TEXT = re.compile(r"arxiv\.org/(?:abs|pdf|html)/(\d{4}\.\d{4,5})", re.I)
+DOI_IN_TEXT = re.compile(r"doi\.org/(10\.\d{4,9}/[^\s\"<>]+)", re.I)
+
+
+def _arxiv_records(ids: list[str]) -> dict[str, dict]:
+    """Full arXiv records for ids, 50 per API request (the API is paced, one connection at a time)."""
+    from eidothea import arxiv
+    out = {}
+    ids = list(dict.fromkeys(ids))
+    for i in range(0, len(ids), 50):
+        for r in arxiv.lookup(ids[i:i + 50]):
+            out[r["id"]] = {"title": r["title"], "arxiv": r["id"], "date": r["created"], "abstract": r["abstract"],
+                            "authors": r["authors"], "categories": r["categories"], "doi": r["doi"],
+                            "code": r["code"], "venue": "arXiv", "url": f"https://arxiv.org/abs/{r['id']}"}
+    return out
+
+
+def _doi_records(dois: list[str]) -> dict[str, dict]:
+    from eidothea.discover.sources import OpenAlexSource
+    recs = OpenAlexSource().by_ids(list(dict.fromkeys(dois)), key="doi") if dois else []
+    return {norm_doi(r.get("doi")): r for r in recs}
+
+
+def _with_signals(links: list[tuple[str, str, str, float]]) -> list[dict]:
+    """``(kind, id, url, value)`` links to papers (``arxiv`` or ``doi`` ids) -> records carrying signals."""
+    arx = _arxiv_records([i for k, i, _u, _v in links if k == "arxiv"])
+    dois = _doi_records([i for k, i, _u, _v in links if k == "doi"])
+    out: dict[str, dict] = {}
+    for k, i, url, value in links:
+        base = (arx if k == "arxiv" else dois).get(i)
+        if not base:
+            continue
+        rec = out.setdefault(f"{k}:{i}", {**base, "_signals": []})
+        rec["_signals"].append((url.split("|", 1)[0], value, url.split("|", 1)[1]))
+    return list(out.values())
+
+
+def _hn(feed: dict, days: int) -> list[dict]:
+    """Hacker News stories linking arXiv papers or DOIs (Algolia's public API), with their points."""
+    since = int(time.time() - days * 86400)
+    links = []
+    for host in feed.get("hosts", ["arxiv.org", "doi.org", "openreview.net"]):
+        for page in range(feed.get("max_pages", 3)):
+            q = urllib.parse.urlencode({"query": host, "tags": "story", "hitsPerPage": 100, "page": page,
+                                        "numericFilters": f"created_at_i>{since},points>={feed.get('min_points', 5)}"})
+            resp = http.get(f"https://hn.algolia.com/api/v1/search_by_date?{q}", attempts=3, quiet=True)
+            if not resp.ok:
+                raise RuntimeError(f"http {resp.status}")
+            hits = resp.json().get("hits") or []
+            for h in hits:
+                url = h.get("url") or ""
+                item = f"hn_points|https://news.ycombinator.com/item?id={h.get('objectID')}"
+                m = ARXIV_IN_TEXT.search(url)
+                d = DOI_IN_TEXT.search(url)
+                if m:
+                    links.append(("arxiv", m.group(1), item, h.get("points") or 0))
+                elif d:
+                    links.append(("doi", norm_doi(d.group(1)), item, h.get("points") or 0))
+            if len(hits) < 100:
+                break
+    return _with_signals(links)
+
+
+def _bluesky(feed: dict, days: int) -> list[dict]:
+    """Papers linked in the recent posts of the Bluesky accounts listed in ``actors`` (public API)."""
+    cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
+    links = []
+    for actor in feed.get("actors", []):
+        q = urllib.parse.urlencode({"actor": actor, "limit": 100, "filter": "posts_no_replies"})
+        resp = http.get(f"https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?{q}", attempts=3, quiet=True)
+        if not resp.ok:
+            continue
+        for f in resp.json().get("feed") or []:
+            post = f.get("post") or {}
+            rec = post.get("record") or {}
+            if (rec.get("createdAt") or "") < cutoff:
+                continue
+            uris = [(post.get("embed") or {}).get("external", {}).get("uri", "")]
+            uris += [feat.get("uri", "") for fc in rec.get("facets") or [] for feat in fc.get("features") or []]
+            text = " ".join(uris) + " " + (rec.get("text") or "")
+            rkey = (post.get("uri") or "").rsplit("/", 1)[-1]
+            item = f"bsky_likes|https://bsky.app/profile/{(post.get('author') or {}).get('handle', actor)}/post/{rkey}"
+            for m in set(ARXIV_IN_TEXT.findall(text)):
+                links.append(("arxiv", m, item, post.get("likeCount") or 0))
+            for d in set(DOI_IN_TEXT.findall(text)):
+                links.append(("doi", norm_doi(d.rstrip(".,)")), item, post.get("likeCount") or 0))
+    return _with_signals(links)
+
+
+def _authors(feed: dict, days: int) -> list[dict]:
+    """New work of followed people: OpenAlex author ids (``openalex``) and arXiv author names (``arxiv``)."""
+    from eidothea import arxiv
+    from eidothea.discover.sources import OpenAlexSource
+    since = (dt.date.today() - dt.timedelta(days=days)).isoformat()
+    out = []
+    ids = [a.rsplit("/", 1)[-1] for a in feed.get("openalex", [])]
+    if ids:
+        out += OpenAlexSource().pages(f"author.id:{'|'.join(ids)},from_publication_date:{since}", 500)
+    names = feed.get("arxiv", [])
+    if names:
+        q = " OR ".join(f'au:"{n}"' for n in names)
+        rows, _total = arxiv.search(f"({q})", max_results=200, sort_by="submittedDate")
+        out += [{"title": r["title"], "arxiv": r["id"], "date": r["created"], "abstract": r["abstract"],
+                 "authors": r["authors"], "categories": r["categories"], "doi": r["doi"], "venue": "arXiv",
+                 "url": f"https://arxiv.org/abs/{r['id']}"} for r in rows if r["created"] >= since]
+    return out
 
 
 def scan(names: list[str], store: Store, *, keep_all: bool = False, days: int | None = None,
@@ -244,13 +358,12 @@ def scan(names: list[str], store: Store, *, keep_all: bool = False, days: int | 
         t0 = time.time()
         try:
             recs = fetch(feed, days=days)
-        except Exception as e:  # noqa: BLE001 - one broken feed must not stop the others
+        except Exception as e:
             h["error"] = str(e)[:200]
             return feed["name"], h
         h["fetched"] = len(recs)
         for rec in recs:
             rec.pop("announce", None)
-            rec.pop("upvotes", None)
             kept, added = store_record(store, tagger, rec, f"feed:{feed['name']}", run,
                                        origin=f"feed:{feed['name']}" if keep_all else "",
                                        require_match=not keep_all)
@@ -271,7 +384,8 @@ def _state_path() -> Path:
 def watch(store: Store, *, since: str = "", tag: str = "", limit: int = 200, remember: bool = True) -> dict:
     """Papers first seen in the store after ``since`` (default: the previous watch), grouped by probe."""
     state = json.loads(_state_path().read_text()) if _state_path().exists() else {}
-    since = since or state.get("last", "")
+    marks = state.get("last") if isinstance(state.get("last"), dict) else {"*": state.get("last", "")}
+    since = since or marks.get(tag or "*", "")
     if not since:
         since = (dt.datetime.now() - dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
     rows = store.db.execute(
@@ -279,9 +393,10 @@ def watch(store: Store, *, since: str = "", tag: str = "", limit: int = 200, rem
     groups: dict[str, list[dict]] = {}
     total = 0
     for (pid,) in rows:
-        tags = [t for t in store.tags(pid) if not t.startswith("feed:")]
+        # internal origin tags (set/_snowball, set/_recommended) say how a paper came, not what it is about
+        tags = [t for t in store.tags(pid) if not t.startswith("feed:") and "/_" not in t]
         if tag:
-            tags = [t for t in tags if t == tag or t.startswith(tag.rstrip("/") + "/") or t.startswith(tag)]
+            tags = [t for t in tags if t == tag or t.startswith((tag.rstrip("/") + "/", tag))]
         if not tags:
             continue
         total += 1
@@ -289,16 +404,45 @@ def watch(store: Store, *, since: str = "", tag: str = "", limit: int = 200, rem
             continue
         p = store.get(pid) or {}
         sources = sorted({s["source"] for s in store.sightings(pid)})
-        item = {"title": p.get("title"), "id": p.get("arxiv") and f"arxiv:{p['arxiv']}" or p.get("doi") or p.get("url") or str(pid),
+        item = {"title": p.get("title"), "id": (p.get("arxiv") and f"arxiv:{p['arxiv']}") or p.get("doi") or p.get("url") or str(pid),
                 "date": p.get("date") or p.get("year"), "venue": p.get("venue") or "", "sources": sources,
                 "url": p.get("url") or ""}
         groups.setdefault(tags[0], []).append(item)
     now = time.strftime("%Y-%m-%dT%H:%M:%S")
-    if remember:
+    if remember:   # one mark per tag, so watches of different sets do not hide each other's papers
+        marks[tag or "*"] = now
         _state_path().parent.mkdir(parents=True, exist_ok=True)
-        _state_path().write_text(json.dumps({"last": now}))
+        _state_path().write_text(json.dumps({"last": {k: v for k, v in marks.items() if v}}))
     return {"since": since, "until": now, "new_tagged": total,
             "by_probe": dict(sorted(groups.items(), key=lambda kv: -len(kv[1])))}
+
+
+def paper_link(item: dict) -> str:
+    pid = item.get("id") or ""
+    if pid.startswith("arxiv:"):
+        return f"https://arxiv.org/abs/{pid[6:]}"
+    if pid.startswith("10."):
+        return f"https://doi.org/{pid}"
+    return item.get("url") or ""
+
+
+def digest(rep: dict, *, title: str = "New papers", per_probe: int = 15) -> str:
+    """A watch report as Markdown: one section per probe, newest first, each paper linked."""
+    lines = [f"# {title}", "", f"{rep['new_tagged']} new papers matched a probe between {rep['since'][:16]} and "
+             f"{rep['until'][:16]}.", ""]
+    for probe, items in rep["by_probe"].items():
+        lines += [f"## {probe} ({len(items)})", ""]
+        for it in sorted(items, key=lambda i: str(i.get("date") or ""), reverse=True)[:per_probe]:
+            link = paper_link(it)
+            name = f"[{it['title']}]({link})" if link else it["title"]
+            where = ", ".join(s.removeprefix("feed:") for s in it["sources"])
+            lines.append(f"- {name} · {it.get('date') or ''} · {it.get('venue') or ''} · _{where}_".rstrip(" ·"))
+        if len(items) > per_probe:
+            lines.append(f"- … and {len(items) - per_probe} more (`eidothea store search --tag {probe}`)")
+        lines.append("")
+    if not rep["by_probe"]:
+        lines.append("Nothing new matched a probe.")
+    return "\n".join(lines)
 
 
 def lead(store: Store, *, days: int = 7, sample: int = 200) -> dict:
@@ -335,7 +479,7 @@ def sniff(url: str) -> list[dict]:
         return []
     out = []
     for tag in re.findall(r"<link\b[^>]*>", resp.text(), flags=re.I):
-        attrs = dict((k.lower(), html.unescape(v)) for k, v in re.findall(r'(\w+)\s*=\s*["\']([^"\']*)["\']', tag))
+        attrs = {k.lower(): html.unescape(v) for k, v in re.findall(r'(\w+)\s*=\s*["\']([^"\']*)["\']', tag)}
         if "alternate" in attrs.get("rel", "").lower() and re.search(r"rss|atom", attrs.get("type", ""), re.I):
             out.append({"url": urllib.parse.urljoin(url, attrs.get("href", "")), "title": attrs.get("title", "")})
     return out
@@ -416,6 +560,8 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--limit", type=int, default=200)
     w.add_argument("--peek", action="store_true", help="do not move the watch mark")
     w.add_argument("--json", action="store_true")
+    w.add_argument("--markdown", metavar="FILE", help="also write the report as a Markdown digest")
+    w.add_argument("--title", default="", help="digest title")
     le = sub.add_parser("lead")
     le.add_argument("--days", type=int, default=7)
     le.add_argument("--sample", type=int, default=200)
@@ -427,6 +573,12 @@ def main(argv: list[str] | None = None) -> int:
     j = sub.add_parser("add-journal", help="a journal's table-of-contents feed, found via its OpenAlex record")
     j.add_argument("journal")
     j.add_argument("--name", default="")
+    b = sub.add_parser("add-bluesky", help="papers linked by these Bluesky accounts (handles)")
+    b.add_argument("name")
+    b.add_argument("handles", nargs="+")
+    au = sub.add_parser("add-author", help="follow a researcher: new papers by them (OpenAlex and arXiv)")
+    au.add_argument("author", help="the person's name")
+    au.add_argument("--feed", default="authors", help="feed to add them to (default: authors)")
     sub.add_parser("remove").add_argument("name")
     c = sub.add_parser("candidates")
     c.add_argument("--limit", type=int, default=15)
@@ -453,6 +605,29 @@ def main(argv: list[str] | None = None) -> int:
         name = args.name or _slug(src.get("display_name") or args.journal)
         _save_user({"name": name, "kind": "rss", "url": url, "venue": src.get("display_name", "")})
         print(f"added {name}: {url}")
+        return 0
+    if args.cmd == "add-bluesky":
+        _save_user({"name": args.name, "kind": "bluesky", "actors": args.handles})
+        print(f"added {args.name}: {', '.join(args.handles)}")
+        return 0
+    if args.cmd == "add-author":
+        q = urllib.parse.urlencode({"search": args.author, "per_page": 5,
+                                    "select": "id,display_name,works_count,last_known_institutions"})
+        resp = http.get(f"https://api.openalex.org/authors?{q}", attempts=3)
+        hits = resp.json().get("results") if resp.ok else []
+        for h in hits:
+            inst = ", ".join(i.get("display_name", "") for i in h.get("last_known_institutions") or [])
+            print(f"  {h['id'].rsplit('/', 1)[-1]}  {h['works_count']:>5} works  {h['display_name']}  {inst}")
+        entry = REGISTRY.entries().get(args.feed) or {"name": args.feed, "kind": "authors", "openalex": [], "arxiv": []}
+        if entry.get("kind") != "authors":
+            print(f"{args.feed} is not an authors feed", file=sys.stderr)
+            return 1
+        if hits:
+            entry["openalex"] = list(dict.fromkeys([*entry.get("openalex", []), hits[0]["id"].rsplit("/", 1)[-1]]))
+        entry["arxiv"] = list(dict.fromkeys([*entry.get("arxiv", []), args.author]))
+        _save_user(entry)
+        print(f"following {args.author} in feed {args.feed}" + ("" if hits else " (arXiv only: not found in OpenAlex)") +
+              "; if the first OpenAlex match is the wrong person, edit the feed in " + str(user_registry()))
         return 0
     if args.cmd == "remove":
         if not REGISTRY.remove(args.name):
@@ -481,6 +656,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.cmd == "scan":
                 return 0
         rep = watch(store, since=args.since, tag=args.tag, limit=args.limit, remember=not args.peek)
+        if args.markdown:
+            title = args.title or f"New papers{': ' + args.tag if args.tag else ''} ({time.strftime('%Y-%m-%d')})"
+            Path(args.markdown).write_text(digest(rep, title=title))
         if args.json:
             print(json.dumps(rep, indent=1, ensure_ascii=False))
             return 0

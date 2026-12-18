@@ -65,7 +65,8 @@ How to work:
 
 _SERVER_STARTED = time.time()
 _JOBS: dict[str, subprocess.Popen] = {}
-_LONG = {"build", "discover", "snowball", "venues", "feeds", "fetch-fulltext", "summarize", "recall", "ingest"}
+_LONG = {"build", "discover", "snowball", "recommend", "enrich", "venues", "feeds", "fetch-fulltext", "summarize",
+         "recall", "ingest", "semantic"}
 
 
 def quiet(fn):
@@ -77,7 +78,7 @@ def quiet(fn):
                 return fn(*args, **kwargs)
             except ToolError:
                 raise
-            except Exception as exc:  # noqa: BLE001 - becomes a readable tool error
+            except Exception as exc:
                 raise ToolError(f"{exc.__class__.__name__}: {exc}") from exc
     return wrapper
 
@@ -452,6 +453,59 @@ def build() -> FastMCP:
         args = [set] + (["--from", start] if start else []) + (["--fulltext", str(fulltext)] if fulltext else [])
         args += (["--summarize"] if summarize else []) + (["--skip", *skip] if skip else [])
         return start_job("build", args)
+
+    @mcp.tool
+    @quiet
+    def recommend(set: str, seeds: int = 50) -> dict:
+        """Background job: Semantic Scholar's recommendations for the set's most cited papers (finds work that
+        neither cites nor is cited by them); kept when they match a probe."""
+        return start_job("recommend", ["--set", set, "--seeds", str(seeds)])
+
+    @mcp.tool
+    @quiet
+    def enrich(tag: str = "", only: list[str] | None = None, limit: int = 200) -> dict:
+        """Background job: fill missing abstracts (Semantic Scholar; IEEE/Springer with keys), Hugging Face
+        models/datasets per arXiv paper, GitHub stars. `only`: abstracts, artifacts, stars."""
+        return start_job("enrich", (["--tag", tag] if tag else []) + (["--only", *only] if only else []) +
+                         ["--limit", str(limit)])
+
+    @mcp.tool
+    @quiet
+    def find_missed(tag: str, top: int = 30) -> dict:
+        """Papers already in the store that read like `tag`'s field but matched none of its probes: candidates
+        for a new probe or a manual look. Uses embeddings when installed, else TF-IDF."""
+        from eidothea import api
+        r = api.find_missed(_store(), tag, top=top)
+        return {k: r[k] for k in ("tag", "backend", "profile", "scored")} | {"papers": r["papers"]}
+
+    @mcp.tool
+    @quiet
+    def similar_papers(paper_id: str, top: int = 15) -> dict:
+        """Papers in the store most like one paper (by meaning)."""
+        from eidothea import api
+        try:
+            return api.similar(_store(), paper_id, top=top)
+        except KeyError as e:
+            raise ToolError(str(e)) from None
+
+    @mcp.tool
+    @quiet
+    def trending(tag: str = "", days: int = 30, top: int = 20) -> dict:
+        """Recent papers ranked by attention: Hacker News points, Hugging Face upvotes and downloads,
+        Bluesky likes, GitHub stars (from feeds_scan and enrich)."""
+        from eidothea import api
+        return {"papers": api.trending(_store(), tag, days=days, top=top)}
+
+    @mcp.tool
+    @quiet
+    def ask(question: str, tag: str = "", top: int = 8) -> dict:
+        """Answer a question from the papers: the best passages of their full texts (or abstracts), and, with
+        a model server set, an answer whose every quote is checked against its paper (`verified`)."""
+        from eidothea import api
+        r = api.ask(_store(), question, tag=tag, top=top)
+        for p in r["passages"]:
+            p["text"] = p["text"][:1200]
+        return r
 
     @mcp.tool
     @quiet

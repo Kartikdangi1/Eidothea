@@ -21,7 +21,7 @@ Each entry is ``(id, group, label, regex)``. Regexes are broad (recall over prec
 (``tests/test_taxonomy.py``). They are a triage aid for counting and for choosing what to read, not a classifier.
 """
 
-# ruff: noqa: E501  (regex tables read better on one line)
+
 
 from __future__ import annotations
 
