@@ -42,6 +42,7 @@ KNOWN = [  # host pattern -> (platform, how its paper links look)
     (r"papers\.nips\.cc|proceedings\.neurips\.cc", "neurips", r"/hash/[^/]+-Abstract[^/]*\.html$"),
     (r"aclanthology\.org", "acl", r"^https://aclanthology\.org/\d{4}\.[a-z-]+\.\d+/$"),
     (r"roboticsproceedings\.org", "rss", r"/rss\d+/p\d+\.html$"),
+    (r"papers\.miccai\.org", "miccai", r"^https://papers\.miccai\.org/miccai-\d{4}/\d+-Paper\d+\.html$"),
     (r"openreview\.net", "openreview", ""),
     (r"arxiv\.org", "arxiv", ""),
 ]

@@ -16,7 +16,7 @@ import importlib
 from types import ModuleType
 
 BUILTIN = ("robot_learning", "humanoid", "ml_transfer", "legged_running", "climbing", "physics",
-           "neuro", "virtual_patient", "uq_whitebox")
+           "neuro", "virtual_patient", "uq_whitebox", "medical_robotics")
 
 def load(name: str) -> ModuleType:
     """Load a set by short name (``neuro``) or dotted module path (``mypkg.my_probes``)."""

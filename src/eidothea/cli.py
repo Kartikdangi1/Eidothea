@@ -23,6 +23,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "discover": ("discover.run", "a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC, ... at once"),
     "snowball": ("discover.snowball", "papers the field's top papers cite, and papers citing them (OpenAlex)"),
     "venues": ("discover.venues", "scan proceedings sites completely; sniff, add and suggest venues"),
+    "feeds": ("discover.feeds", "early discovery: arXiv daily, HF papers, bio/medRxiv, journal early access; watch, lead"),
     "ingest": ("discover.ingest:main_ingest", "add papers by arXiv id, DOI or URL"),
     "import-refs": ("discover.ingest:main_import", "import BibTeX/RIS/CSV (Google Scholar, Zotero, Publish or Perish)"),
     "store": ("store_cli", "the paper store: stats, search, show, export to the scan layout"),

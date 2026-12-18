@@ -443,6 +443,22 @@ def build() -> FastMCP:
 
     @mcp.tool
     @quiet
+    def feeds_scan(names: list[str] | None = None, keep_all: bool = False) -> dict:
+        """Background job: read the early-discovery feeds (arXiv daily RSS, Hugging Face daily papers,
+        bioRxiv/medRxiv, journal early-access tables of contents) and store the papers that match a probe.
+        Papers appear here days before OpenAlex or Semantic Scholar index them."""
+        return start_job("feeds", ["scan", *(names or [])] + (["--keep-all"] if keep_all else []))
+
+    @mcp.tool
+    @quiet
+    def watch(since: str = "", tag: str = "", limit: int = 60, peek: bool = False) -> dict:
+        """Papers new to the store since the previous watch (or ISO time `since`), grouped by probe; `tag`
+        narrows to one set or probe (e.g. medical_robotics). Moves the watch mark unless `peek`."""
+        from eidothea.discover.feeds import watch as w
+        return w(_store(), since=since, tag=tag, limit=limit, remember=not peek)
+
+    @mcp.tool
+    @quiet
     def job_status(job_id: str, log_lines: int = 15) -> dict:
         """Progress of a background job: running, exit code, per-source health, log tail."""
         return job_info(job_id, log_lines)

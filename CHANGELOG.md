@@ -6,6 +6,19 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Early discovery: `eidothea feeds` reads arXiv's daily RSS (rss.arxiv.org, categories combined into two
+  requests), Hugging Face daily papers, bioRxiv/medRxiv by date and category, journal early-access tables
+  of contents (IEEE, Nature, Science, Elsevier) and new Crossref DOIs by ISSN; keeps the items that match a
+  probe (`feed:<name>` sources). `feeds watch` lists papers new since the last watch, by probe; `feeds lead`
+  measures how many recent feed papers OpenAlex does not have yet (74% for the last two days);
+  `feeds sniff`, `add`, `add-journal` and `candidates` find new feeds. MCP tools `feeds_scan` and `watch`.
+- More discover sources: OpenReview and Crossref posted content (bioRxiv, medRxiv, SSRN, Research Square)
+  by default; HAL, DOAJ, Zenodo and OSF Preprints opt-in.
+- Medical and surgical robotics: probe set and taxonomy `medical_robotics` (surgical robots and autonomy,
+  surgical data science, interventional robots, rehabilitation and prosthetics, medical image computing),
+  venues `miccai-2025`, `miccai-2024` (open-access pages), `tmrb-2025`, `ijcars-2025`, `media-2025`.
+  Paper pages without `citation_*` tags (MICCAI's) are read from `og:title`, the author tag and the
+  description.
 - Legal free versions of paywalled papers: `find-free` and three new `fetch-fulltext` sources:
   `arxiv-title` (the preprint by exact title), `openalex-oa` (every open-access location, including those of
   same-title sibling records such as a journal paper's free conference version) and `github` (arXiv links
@@ -19,6 +32,7 @@ and the project uses [semantic versioning](https://semver.org/).
   snowballing and two venue scans: about 10 min before, 2 min 11 s after.
 
 ### Fixed
+- The store accepts authors given as `{"name": ...}` or `{"given", "family"}` objects.
 - arXiv access follows arXiv's rules: content from `export.arxiv.org` (not `arxiv.org`, whose robots.txt
   asks for a 15 s crawl-delay and disallows `/e-print`), LaTeX source from `/src`, the API on one
   connection at a time (`http.EXCLUSIVE`), pacing per host and path (`http.pace_key`).

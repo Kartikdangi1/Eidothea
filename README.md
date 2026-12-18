@@ -63,6 +63,7 @@ with named arXiv queries.
 | **Uncertainty & white-box ML** | `uq_whitebox`: uncertainty quantification, interpretable and verified replacements, and the bridges | `uq_whitebox` |
 | **Differentiable physics** | `physics`: interferometer simulation, sparse solvers, adjoints, JAX, and the same math elsewhere | `physics` |
 | **Virtual patients** | `virtual_patient`: the research behind an AI simulated patient for medical education | `virtual_patient` |
+| **Medical & surgical robotics** | `medical_robotics`: surgical robots and their autonomy, surgical data science, catheter, continuum and magnetic robots, needles, robotic ultrasound, rehabilitation and prosthetics, medical image computing (the MICCAI field) | `medical_robotics` |
 
 ## Workflows
 
@@ -100,7 +101,7 @@ eidothea trend-counts  data/scans/robot_learning     # which trends grew, first 
 
 ## Find every paper
 
-Keyword search on one index misses a lot. Eidothea finds papers five ways and merges them into **one
+Keyword search on one index misses a lot. Eidothea finds papers six ways and merges them into **one
 paper store** (`$EIDOTHEA_DATA/papers.db`, SQLite), where the arXiv preprint, the conference version
 and the OpenReview submission of a work become one paper, matched by arXiv id, DOI, OpenAlex id or
 fuzzy title, with every source that found it recorded.
@@ -109,6 +110,7 @@ fuzzy title, with every source that found it recorded.
 eidothea discover --set robot_learning --from 2023-01      # arXiv, OpenAlex, Semantic Scholar, Europe PMC at once
 eidothea snowball --set robot_learning                      # references and citations of the set's top 50 papers
 eidothea venues scan corl-2024 rss-2024 icra-2025           # every paper of whole proceedings
+eidothea feeds watch --scan                                 # today's papers, before the search indexes have them
 eidothea ingest 2507.07969 https://proceedings.mlr.press/v270/grannen25a.html
 eidothea import-refs scholar.bib --source scholar           # Google Scholar / Zotero / Publish or Perish exports
 eidothea store search "action chunking" --tag robot_learning
@@ -116,9 +118,10 @@ eidothea store search "action chunking" --tag robot_learning
 
 | Way | What it adds |
 |---|---|
-| `discover` | runs a probe set on every source in parallel. Probes are written once in arXiv syntax and translated for OpenAlex, Semantic Scholar and Europe PMC; Crossref, DBLP and Google Scholar (via [SerpAPI](https://serpapi.com)) are opt-in. Each run reports per-source health: fetched, kept, added, errors, OK/WARN/FAIL. |
+| `discover` | runs a probe set on every source in parallel: arXiv, OpenAlex, Semantic Scholar, Europe PMC, OpenReview (submissions, including ones under review) and bioRxiv/medRxiv/SSRN/Research Square preprints by default. Probes are written once in arXiv syntax and translated for each. Crossref, HAL, DOAJ, Zenodo, OSF Preprints, DBLP and Google Scholar (via [SerpAPI](https://serpapi.com)) are opt-in (`--sources`). Each run reports per-source health: fetched, kept, added, errors, OK/WARN/FAIL. |
 | `snowball` | follows the citation graph of the field's most cited papers through OpenAlex, backward (what they cite) and forward (what cites them). This finds papers that use different words. |
-| `venues` | reads whole proceedings: PMLR (CoRL, ICML), RSS, CVF, NeurIPS, ACL, and any journal or conference through OpenAlex (ICRA, IROS, RA-L, ...). `venues sniff URL` works out how to read a new site; `venues candidates` lists the venues your papers come from that are not registered yet. |
+| `venues` | reads whole proceedings: PMLR (CoRL, ICML), RSS, CVF, NeurIPS, ACL, MICCAI (2024, 2025 open access), and any journal or conference through OpenAlex (ICRA, IROS, RA-L, T-MRB, IJCARS, Medical Image Analysis, ...). `venues sniff URL` works out how to read a new site; `venues candidates` lists the venues your papers come from that are not registered yet. |
+| `feeds` | reads the places that publish a paper first: arXiv's daily RSS, Hugging Face daily papers, bioRxiv and medRxiv by date, and journals' early-access tables of contents (RA-L, T-RO, T-MRB, TMI, Medical Image Analysis, Science Robotics, Nature MI, Nature BME). Items that match a probe are stored; `feeds watch` lists what is new since the last watch, by probe. Of the feed papers from the last two days, 74% were not in OpenAlex yet (`feeds lead`). `feeds add-journal NAME` finds a journal's feed from its OpenAlex record; `feeds candidates` suggests feeds for the journals your papers come from. |
 | `ingest` | any arXiv id, DOI or paper URL, read from the `citation_*` tags publishers add for Google Scholar. |
 | `import-refs` | BibTeX, RIS or CSV, including Google Scholar exports. Scholar itself is not scraped: its terms and robots.txt forbid it. |
 
@@ -163,7 +166,7 @@ pip install -e ".[mcp]"
 claude mcp add eidothea -- eidothea mcp          # Claude Code; other clients: command "eidothea", args ["mcp"]
 ```
 
-Its 22 tools follow one pattern: compact results by default, depth on request, long work in the
+Its 24 tools follow one pattern: compact results by default, depth on request, long work in the
 background. `overview` shows what is on; `discover`, `snowball`, `scan_venues`, `fetch_fulltext`,
 `summarize` and `recall_build` start background jobs polled with `job_status` (per-source health, log
 tail); `search_papers` lists papers without text; `get_paper(id, view=...)` returns the record, the
@@ -297,6 +300,7 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | Find | `discover` | a probe set across arXiv, OpenAlex, Semantic Scholar, Europe PMC, ... at once |
 | | `snowball` | papers the field's top papers cite, and papers citing them |
 | | `venues` | scan whole proceedings; sniff, add and suggest venues |
+| | `feeds` | early discovery: arXiv daily, HF papers, bio/medRxiv, journal early access; `watch`, `lead` |
 | | `ingest`, `import-refs` | papers by id or URL; BibTeX/RIS/CSV (Google Scholar, Zotero) |
 | | `store` | the paper store: stats, search, show, export |
 | | `recall` | coverage against survey reference lists |
@@ -340,7 +344,7 @@ Every command has `--help`. Run `eidothea` alone for the list.
 | `eidothea.analysis` | tag, count and rank a harvest; body, robot and actuator maps; trends |
 | `eidothea.graph` | the linked graph and its analytics |
 | `eidothea.store`, `eidothea.querylang` | the paper store; one query language for every source |
-| `eidothea.discover` | discovery sources, snowballing, venues, ingest and imports |
+| `eidothea.discover` | discovery sources, feeds and watch, snowballing, venues, ingest and imports |
 | `eidothea.recall`, `eidothea.mcp_server` | coverage measurement; the MCP server |
 | `eidothea.fulltext` | full-text sources and parsers (arXiv HTML, JATS, TEI, S2ORC, LaTeX, PDF) |
 | `eidothea.summarize` | evidence cards, model summaries and their verification |

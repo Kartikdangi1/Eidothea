@@ -22,6 +22,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
@@ -344,7 +345,180 @@ class ScholarSource(Source):
         return out[:limit]
 
 
-ALL = {s.name: s for s in (ArxivSource, OpenAlexSource, SemanticScholarSource, EuropePmcSource, CrossrefSource,
+# ----------------------------------------------------------------------------------- more platforms
+
+def _strip_html(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text or "")).strip()
+
+
+class OpenReviewSource(Source):
+    """OpenReview submissions, workshop papers and accepted papers, often months before proceedings."""
+
+    name = "openreview"
+    boolean = False         # loose keyword search: the probe is applied locally
+    URL = "https://api2.openreview.net/notes/search"
+
+    def search(self, query, *, start, end, limit):
+        kw = querylang.keywords(query).replace('"', "")
+        y0, y1 = int(start[:4]), int(end[:4])
+        out, offset = [], 0
+        while len(out) < limit and offset < 2000:
+            params = {"term": kw, "source": "forum", "limit": min(1000, limit), "offset": offset}
+            data = _json(http.get(f"{self.URL}?{urllib.parse.urlencode(params)}", attempts=3))
+            notes = data.get("notes") or []
+            for n in notes:
+                c = n.get("content") or {}
+                v = lambda k: (c.get(k) or {}).get("value") if isinstance(c.get(k), dict) else c.get(k)  # noqa: E731
+                year = int(time.strftime("%Y", time.gmtime((n.get("cdate") or n.get("tcdate") or 0) / 1000))) \
+                    if n.get("cdate") or n.get("tcdate") else None
+                if not v("title") or (year and not y0 <= year <= y1):
+                    continue
+                pdf = v("pdf") or ""
+                out.append({"title": v("title"), "abstract": v("abstract") or "", "authors": v("authors") or [],
+                            "venue": v("venue") or "", "year": year, "url": f"https://openreview.net/forum?id={n['forum']}",
+                            "pdf_url": f"https://openreview.net{pdf}" if pdf.startswith("/") else pdf,
+                            "type": "submission" if "submitted" in (v("venue") or "").lower() else ""})
+            if len(notes) < params["limit"]:
+                break
+            offset += len(notes)
+        return out[:limit]
+
+
+class PreprintServersSource(Source):
+    """Preprints on every server that registers Crossref DOIs: TechRxiv, Research Square, SSRN, ChemRxiv,
+    Preprints.org, bioRxiv, medRxiv, engrXiv, Authorea, ... in one query (Crossref ``posted-content``)."""
+
+    name = "preprints"
+    boolean = False
+    URL = "https://api.crossref.org/works"
+
+    def search(self, query, *, start, end, limit):
+        last = dates.arxiv_range(end, end)[1][6:8]
+        params = {"query.bibliographic": querylang.keywords(query), "rows": min(1000, limit),
+                  "filter": f"type:posted-content,from-posted-date:{start}-01,until-posted-date:{end}-{last}",
+                  "select": "DOI,title,author,posted,abstract,publisher,group-title,URL,is-referenced-by-count"}
+        if _contact_email():
+            params["mailto"] = _contact_email()
+        data = _json(http.get(f"{self.URL}?{urllib.parse.urlencode(params)}", attempts=4))
+        out = []
+        for it in (data.get("message") or {}).get("items") or []:
+            parts = ((it.get("posted") or {}).get("date-parts") or [[None]])[0]
+            out.append({"title": " ".join(it.get("title") or []), "doi": it.get("DOI") or "",
+                        "year": parts[0] if parts else None,
+                        "date": "-".join(f"{x:02d}" for x in parts) if parts and all(parts) else "",
+                        "venue": it.get("group-title") or it.get("publisher") or "", "type": "preprint",
+                        "authors": [f"{a.get('given', '')} {a.get('family', '')}".strip() for a in it.get("author") or []][:30],
+                        "abstract": _strip_html(it.get("abstract") or ""), "url": it.get("URL"),
+                        "cited_by": it.get("is-referenced-by-count")})
+        return out
+
+
+class HalSource(Source):
+    """HAL, the French national open archive (also hosts many European theses and conference papers)."""
+
+    name = "hal"
+    boolean = False
+    default = False
+    URL = "https://api.archives-ouvertes.fr/search/"
+
+    def search(self, query, *, start, end, limit):
+        params = {"q": querylang.to_europepmc(query), "rows": min(1000, limit), "wt": "json",
+                  "fq": f"producedDateY_i:[{start[:4]} TO {end[:4]}]",
+                  "fl": "title_s,en_title_s,abstract_s,en_abstract_s,doiId_s,arxivId_s,producedDate_s,uri_s,"
+                        "fileMain_s,authFullName_s,journalTitle_s,conferenceTitle_s"}
+        data = _json(http.get(f"{self.URL}?{urllib.parse.urlencode(params)}", attempts=3))
+        out = []
+        for d in (data.get("response") or {}).get("docs") or []:
+            first = lambda k: (d.get(k) or [""])[0] if isinstance(d.get(k), list) else d.get(k) or ""  # noqa: E731
+            out.append({"title": first("en_title_s") or first("title_s"), "abstract": first("en_abstract_s") or
+                        first("abstract_s"), "doi": d.get("doiId_s") or "", "arxiv": d.get("arxivId_s") or "",
+                        "date": d.get("producedDate_s") or "", "authors": d.get("authFullName_s") or [],
+                        "venue": d.get("journalTitle_s") or d.get("conferenceTitle_s") or "HAL",
+                        "url": d.get("uri_s") or "", "pdf_url": d.get("fileMain_s") or ""})
+        return out
+
+
+class DoajSource(Source):
+    """DOAJ: articles of fully open-access journals, each with a free full text."""
+
+    name = "doaj"
+    boolean = False
+    default = False
+    URL = "https://doaj.org/api/search/articles/"
+
+    def search(self, query, *, start, end, limit):
+        q = f"({querylang.to_europepmc(query)}) AND bibjson.year:[{start[:4]} TO {end[:4]}]"
+        out, page = [], 1
+        while len(out) < limit:
+            data = _json(http.get(f"{self.URL}{urllib.parse.quote(q)}?pageSize=100&page={page}", attempts=3))
+            rows = data.get("results") or []
+            for r in rows:
+                b = r.get("bibjson") or {}
+                ids = {i.get("type"): i.get("id") for i in b.get("identifier") or []}
+                link = next((x.get("url") for x in b.get("link") or [] if x.get("type") == "fulltext"), "")
+                out.append({"title": b.get("title") or "", "abstract": _strip_html(b.get("abstract") or ""),
+                            "doi": ids.get("doi") or "", "year": b.get("year"),
+                            "venue": (b.get("journal") or {}).get("title") or "",
+                            "authors": [a.get("name", "") for a in b.get("author") or []][:30], "url": link})
+            if len(rows) < 100:
+                break
+            page += 1
+        return out[:limit]
+
+
+class ZenodoSource(Source):
+    """Zenodo: CERN's open repository for papers, preprints, theses and reports."""
+
+    name = "zenodo"
+    boolean = False
+    default = False
+    URL = "https://zenodo.org/api/records"
+
+    def search(self, query, *, start, end, limit):
+        q = f"({querylang.to_europepmc(query)}) AND publication_date:[{start}-01 TO {end}-28]"
+        out, hits = [], []
+        for page in range(1, min(8, -(-limit // 25)) + 1):     # 25 a page without a token
+            params = {"q": q, "type": "publication", "size": 25, "page": page, "sort": "mostrecent"}
+            data = _json(http.get(f"{self.URL}?{urllib.parse.urlencode(params)}", attempts=3))
+            rows = (data.get("hits") or {}).get("hits") or []
+            hits += rows
+            if len(rows) < 25:
+                break
+        for h in hits:
+            m = h.get("metadata") or {}
+            out.append({"title": m.get("title") or "", "abstract": _strip_html(m.get("description") or ""),
+                        "doi": h.get("doi") or m.get("doi") or "", "date": m.get("publication_date") or "",
+                        "authors": [c.get("name", "") for c in m.get("creators") or []][:30],
+                        "venue": (m.get("journal") or {}).get("title") or "Zenodo",
+                        "url": (h.get("links") or {}).get("self_html") or ""})
+        return out
+
+
+class OsfPreprintsSource(Source):
+    """OSF Preprints: SocArXiv, PsyArXiv, engrXiv, EarthArXiv, MetaArXiv and other OSF-hosted servers."""
+
+    name = "osf"
+    boolean = False
+    default = False
+    URL = "https://api.osf.io/v2/preprints/"
+
+    def search(self, query, *, start, end, limit):
+        words = [w.strip('"') for w in re.findall(r'"[^"]+"|\S+', querylang.keywords(query))][:3]
+        out = []
+        for w in words:          # OSF filters by title only: one request per main term
+            params = {"filter[title]": w, "filter[date_created][gte]": f"{start}-01", "page[size]": 100}
+            data = _json(http.get(f"{self.URL}?{urllib.parse.urlencode(params)}", attempts=3))
+            for p in data.get("data") or []:
+                a = p.get("attributes") or {}
+                out.append({"title": a.get("title") or "", "abstract": a.get("description") or "",
+                            "doi": a.get("doi") or "", "date": (a.get("date_published") or a.get("date_created") or "")[:10],
+                            "venue": ((p.get("relationships") or {}).get("provider") or {}).get("data", {}).get("id", "OSF"),
+                            "type": "preprint", "url": (p.get("links") or {}).get("html") or ""})
+        return out[:limit]
+
+
+ALL = {s.name: s for s in (ArxivSource, OpenAlexSource, SemanticScholarSource, EuropePmcSource, OpenReviewSource,
+                           PreprintServersSource, CrossrefSource, HalSource, DoajSource, ZenodoSource, OsfPreprintsSource,
                            DblpSource, ScholarSource)}
 
 

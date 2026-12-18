@@ -69,5 +69,42 @@
   "year": 2025,
   "platform": "openalex",
   "openalex_source": "S4210217939"
+ },
+ {
+  "name": "miccai-2025",
+  "venue": "Medical Image Computing and Computer Assisted Intervention (MICCAI) 2025",
+  "year": 2025,
+  "platform": "miccai",
+  "url": "https://papers.miccai.org/miccai-2025/",
+  "links": "^https://papers\\.miccai\\.org/miccai-2025/\\d+-Paper\\d+\\.html$"
+ },
+ {
+  "name": "miccai-2024",
+  "venue": "Medical Image Computing and Computer Assisted Intervention (MICCAI) 2024",
+  "year": 2024,
+  "platform": "miccai",
+  "url": "https://papers.miccai.org/miccai-2024/",
+  "links": "^https://papers\\.miccai\\.org/miccai-2024/\\d+-Paper\\d+\\.html$"
+ },
+ {
+  "name": "tmrb-2025",
+  "venue": "IEEE Transactions on Medical Robotics and Bionics 2025",
+  "year": 2025,
+  "platform": "openalex",
+  "openalex_source": "S4210223690"
+ },
+ {
+  "name": "ijcars-2025",
+  "venue": "International Journal of Computer Assisted Radiology and Surgery 2025",
+  "year": 2025,
+  "platform": "openalex",
+  "openalex_source": "S181408163"
+ },
+ {
+  "name": "media-2025",
+  "venue": "Medical Image Analysis 2025",
+  "year": 2025,
+  "platform": "openalex",
+  "openalex_source": "S116571295"
  }
 ]

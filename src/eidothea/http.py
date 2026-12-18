@@ -52,6 +52,14 @@ HOST_GAPS = {
     "aclanthology.org": 0.25,
     "www.roboticsproceedings.org": 0.25,
     "jmlr.org": 0.25,
+    "papers.miccai.org": 0.25,
+    # feeds (eidothea feeds)
+    "rss.arxiv.org": 1.0,
+    "huggingface.co": 1.0,
+    "ieeexplore.ieee.org": 1.0,
+    "www.nature.com": 1.0,
+    "www.science.org": 1.0,
+    "rss.sciencedirect.com": 1.0,
 }
 DEFAULT_GAP = 1.0
 # Pacing keys where only one request may be in flight at a time; the gap counts from the end of the last one.

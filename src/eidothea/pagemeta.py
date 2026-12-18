@@ -114,9 +114,18 @@ def parse(html: str, url: str = "") -> dict:
     ld = _jsonld_article(p.jsonld)
     title = one("citation_title", "dc.title", "eprints.title", "prism.title") or _clean(str(ld.get("headline") or
                                                                                               ld.get("name") or ""))
+    desc = one("description", "og:description")
+    fallback = False
+    if not title and one("og:title") and (m.get("author") or re.match(r"(?i)abstract\b", desc)):
+        # static paper sites without citation tags (e.g. MICCAI's open-access pages): og:title plus an author
+        # tag or an "Abstract ..." description is evidence enough that the page is one paper
+        title, fallback = one("og:title"), True
     if not title:
         return {}
     authors = [_clean(a) for a in m.get("citation_author", []) or m.get("dc.creator", [])]
+    if not authors and fallback and m.get("author"):
+        authors = [_clean(" ".join(reversed(x.split(",", 1))) if x.count(",") == 1 else x)
+                   for x in re.split(r"\s+AND\s+|;", m["author"][0]) if _clean(x)]
     if not authors and ld.get("author"):
         al = ld["author"] if isinstance(ld["author"], list) else [ld["author"]]
         authors = [_clean(a.get("name", "") if isinstance(a, dict) else str(a)) for a in al]
@@ -124,11 +133,22 @@ def parse(html: str, url: str = "") -> dict:
                "article:published_time") or str(ld.get("datePublished") or "")
     date = date.replace("/", "-")
     year = re.search(r"(19|20)\d{2}", date)
+    if fallback and not year:
+        year = re.search(r"\byear\s*=\s*\{?((?:19|20)\d{2})", desc)
+        year = re.search(r"(19|20)\d{2}", year.group(1)) if year else None
+    book = re.search(r"booktitle\s*=\s*\{([^}]+)\}", desc) if fallback else None
     doi = norm_doi(one("citation_doi", "dc.identifier", "prism.doi", "bepress_citation_doi")) or \
         norm_doi(str(ld.get("identifier") or "")) or norm_doi(url)
     arxiv = norm_arxiv(one("citation_arxiv_id")) or norm_arxiv(url) or norm_arxiv(p.canonical)
     abstract = one("citation_abstract", "dc.description", "description", "og:description") or \
         _clean(str(ld.get("abstract") or ld.get("description") or ""))
+    if fallback and re.match(r"(?i)abstract\b", abstract):
+        rest = re.sub(r"(?i)^abstract[:.]?\s*", "", abstract)
+        abstract = re.split(r"\s(?:Links to Paper|Link to the Code|BibTex|Reviews|Review #1|Keywords:)\b", rest)[0]
+    if fallback and not doi:
+        found = re.search(r"doi\.org/(10\.\d{4,9}/[^\s\\\"<>]+)", desc)
+        doi = norm_doi(found.group(1).rstrip(".,;)")) if found else ""
+    open_pdf = re.search(r"Open Access Version\)?:?\s*(https?://\S+?\.pdf)", desc) if fallback else None
     on_page = _clean(re.sub(r"(?i)^\s*abstract[:.]?\s*", "", "".join(p._abstract)))
     if len(on_page) > len(abstract):
         abstract = on_page
@@ -136,7 +156,8 @@ def parse(html: str, url: str = "") -> dict:
         "title": title, "authors": [a for a in authors if a], "date": date[:10] if re.match(r"\d{4}-\d{2}", date) else "",
         "year": int(year.group(0)) if year else None, "doi": doi, "arxiv": arxiv,
         "venue": one("citation_conference_title", "citation_journal_title", "citation_inbook_title",
-                     "dc.source", "prism.publicationname"),
-        "abstract": abstract, "pdf_url": one("citation_pdf_url", "eprints.document_url"),
+                     "dc.source", "prism.publicationname") or (_clean(book.group(1)) if book else ""),
+        "abstract": abstract, "pdf_url": one("citation_pdf_url", "eprints.document_url") or
+        (open_pdf.group(1) if open_pdf else ""),
         "url": p.canonical or url,
     }.items() if v}

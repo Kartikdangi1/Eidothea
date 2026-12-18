@@ -102,6 +102,13 @@ def title_block(ntitle: str) -> str:
     return " ".join(words[:2])
 
 
+def _author_name(a) -> str:
+    if isinstance(a, dict):
+        a = a.get("name") or a.get("fullName") or a.get("display_name") or \
+            " ".join(str(a.get(k) or "") for k in ("given", "family")).strip()
+    return str(a or "").strip()
+
+
 def clean_record(rec: dict) -> dict:
     """A record from any source, with identifiers normalized and types fixed."""
     r = {k: rec.get(k) for k in FIELDS if rec.get(k) not in (None, "", [], {})}
@@ -111,6 +118,8 @@ def clean_record(rec: dict) -> dict:
     r["openalex"] = norm_openalex(r.get("openalex"))
     if isinstance(r.get("authors"), str):
         r["authors"] = [a.strip() for a in re.split(r"\s+and\s+|;", r["authors"]) if a.strip()]
+    if isinstance(r.get("authors"), list):  # some APIs give {"name": ...} or {"given": ..., "family": ...}
+        r["authors"] = [n for n in (_author_name(a) for a in r["authors"]) if n]
     if r.get("year") not in (None, ""):
         try:
             r["year"] = int(str(r["year"])[:4])
