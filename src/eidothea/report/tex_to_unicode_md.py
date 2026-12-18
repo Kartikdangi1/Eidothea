@@ -1,11 +1,11 @@
 """Turn the TeX in a markdown file into plain Unicode text, for viewers with no math support.
 
-    python scripts/tools/tex_to_unicode_md.py SRC.md [SRC2.md ...] --out DIR
+    eidothea tex-to-unicode SRC.md [SRC2.md ...] --out DIR
 
 Inline $...$ becomes Unicode text (Greek letters, super- and subscripts, fractions as (a)/(b), sqrt as √(...)).
 Display $$...$$ becomes an indented fenced code block, so it stays monospaced and aligned with its list item.
 The files with TeX stay the place to edit; this writes the readable copies into DIR under the same names.
-Only the commands used in data/novel_methods are handled; an unknown command is kept as written
+Only common commands are handled; an unknown command is kept as written
 and listed at the end so it can be added.
 """
 

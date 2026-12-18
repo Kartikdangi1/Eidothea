@@ -1,6 +1,6 @@
 """Search the public Crossref API for journal articles on the mechanical, magnet and drive-electronics side of a humanoid.
 
-    eidothea crossref-scan --out data/papers/journal_scan_2026-10/crossref_hits.tsv
+    eidothea crossref-scan --out data/journals/crossref_hits.tsv
 
 Why Crossref: IEEE Xplore blocks automated clients and Scopus needs a licence key, while Crossref indexes the same IEEE, Elsevier,
 ASME and Wiley journals (T-Mechatronics, T-IE, T-Magnetics, T-Energy Conversion, Mechanism and Machine Theory, Tribology, ...)

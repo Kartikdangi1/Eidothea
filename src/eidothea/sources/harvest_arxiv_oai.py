@@ -1,7 +1,6 @@
 """Bulk-harvest arXiv metadata for one category set through OAI-PMH (resumable).
 
-    eidothea harvest-arxiv-oai --set cs:cs:RO --from 2024-10-01 \
-        --out /tmp/oai/cs_RO
+    eidothea harvest-arxiv-oai --set cs:cs:RO --from 2024-10-01 --out data/harvest/cs_RO
 
 Why OAI-PMH: it is arXiv's supported bulk interface (1000 records per page, full abstracts,
 all categories, comments, journal reference, DOI, licence), and unlike the search API it is
@@ -27,6 +26,8 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+
+from eidothea import dates
 
 BASE = "https://oaipmh.arxiv.org/oai"
 NS = {"o": "http://www.openarchives.org/OAI/2.0/", "a": "http://arxiv.org/OAI/arXiv/"}
@@ -118,7 +119,7 @@ def merge(out: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--set", default="cs:cs:RO")
-    ap.add_argument("--from", dest="since", default="2024-10-01")
+    ap.add_argument("--from", dest="since", default=dates.months_ago(24) + "-01", help="YYYY-MM-DD (default: 24 months ago)")
     ap.add_argument("--until", default=None)
     ap.add_argument("--out", required=True)
     ap.add_argument("--merge-only", action="store_true")

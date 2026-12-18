@@ -1,7 +1,7 @@
 """Bulk-harvest bioRxiv preprints of one subject category (resumable), in the arXiv-harvest record format.
 
-    eidothea harvest-biorxiv --category neuroscience --from 2024-10 --to 2026-10 \
-        --out /tmp/biorxiv/neuroscience
+    eidothea harvest-biorxiv --category neuroscience --from 2024-10 --to 2026-09 \
+        --out data/harvest/biorxiv_neuroscience
 
 Why this exists: arXiv holds only a thin slice of neuroscience (q-bio.NC is about 110 papers a month);
 wet-lab and systems neuroscience is posted to bioRxiv (about 1,100 to 1,300 postings a month in the
@@ -10,8 +10,8 @@ every *version* of every preprint posted in a date window, 30 records per page, 
 40 requests. Only version-1 records are kept: their posting date is the first-submission date, and a
 paper revised in the window would otherwise be counted twice.
 
-Output matches ``harvest_arxiv_oai.py`` so ``analyze_robotics_sweep.py`` reads it unchanged
-(``--taxonomy neuro_taxonomy --primary biorxiv:neuroscience``): the id is the DOI, ``categories`` is
+Output matches ``harvest_arxiv_oai.py`` so ``analyze-sweep`` reads it unchanged
+(``--taxonomy neuro --primary biorxiv:neuroscience``): the id is the DOI, ``categories`` is
 ``biorxiv:<category>``, ``journal_ref`` holds the DOI of the published journal version when there is
 one. State: ``<out>/m_YYYY-MM.jsonl`` per finished month (skipped on restart), merged into
 ``<out>/records.jsonl.gz``. Requests are spaced by ``--gap`` seconds (default 1.5) and retried with
@@ -29,6 +29,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+from eidothea import dates
 
 BASE = "https://api.biorxiv.org/details/biorxiv"
 CODE_RE = re.compile(r"https?://(?:www\.)?(?:github|gitlab|huggingface)\.(?:com|io|co)/[^\s)\]}>,\"']+",
@@ -82,8 +84,8 @@ def months(start: str, end: str):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--category", default="neuroscience")
-    ap.add_argument("--from", dest="start", default="2024-10")
-    ap.add_argument("--to", default="2026-10")
+    ap.add_argument("--from", dest="start", default=dates.months_ago(24), help="YYYY-MM (default: 24 months ago)")
+    ap.add_argument("--to", default=dates.this_month(), help="YYYY-MM (default: this month)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--gap", type=float, default=1.5)
     args = ap.parse_args()

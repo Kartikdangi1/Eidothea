@@ -1,12 +1,12 @@
-"""Render the number tables of the robotics landscape document from sweep outputs.
+"""Render the number tables of a landscape document from sweep outputs.
 
-    eidothea build-landscape-tables /tmp/oai/analysis_all2 \
-        --citations /tmp/oai/citations/citations.tsv --topics /tmp/api/topics/counts.json \
-        > /tmp/landscape_tables.md
+    eidothea build-landscape-tables data/sweeps/robotics \
+        --citations data/cites/citations.tsv --topics data/scans/ml_transfer/counts.json \
+        > data/landscape_tables.md
 
-Reads ``summary.json`` and ``catalog.tsv.gz`` from ``analyze_robotics_sweep.py``, optional Semantic
-Scholar citation counts (``fetch_citations.py``) and optional topic-probe counts
-(``scan_arxiv_topics.py``), and prints markdown: volume by quarter, one row per subfield, the most
+Reads ``summary.json`` and ``catalog.tsv.gz`` from ``analyze-sweep``, optional Semantic Scholar
+citation counts (``fetch-citations``) and optional topic-probe counts (``scan-arxiv-topics``), and
+prints markdown: volume by quarter, one row per subfield, the most
 cited recent papers per subfield, and the probe counts. Numbers only, no interpretation.
 """
 
@@ -31,7 +31,7 @@ def main() -> int:
     ap.add_argument("analysis")
     ap.add_argument("--citations", default=None)
     ap.add_argument("--topics", default=None)
-    ap.add_argument("--max-month", default="2026-06", help="newest paper month eligible for citation ranking")  # noqa: E501
+    ap.add_argument("--max-month", default=None, help="YYYY-MM: newest paper month eligible for citation ranking (default: all)")  # noqa: E501
     ap.add_argument("--per-field", type=int, default=4)
     ap.add_argument("--taxonomy", default="robotics_taxonomy", help="module with SUBFIELDS and tag_title")  # noqa: E501
     ap.add_argument("--primary", default="cs.RO", help="primary category named in the citation heading")  # noqa: E501
@@ -72,12 +72,12 @@ def main() -> int:
                 tags[r["id"]] = set(r["tags"].split(",")) if r["tags"] else set()
                 meta[r["id"]] = r
         out += [f"Most cited papers per subfield (Semantic Scholar counts; {args.primary} primary, title matches the "  # noqa: E501
-                f"subfield, first submitted up to {args.max_month}; counts of recent papers are small):", ""]  # noqa: E501
+                f"subfield, first submitted up to {args.max_month or 'now'}; counts of recent papers are small):", ""]  # noqa: E501
         for sid, _g, label, _ in SUBFIELDS:
             rows = []
             for pid, (c, inf) in cites.items():
                 m = meta.get(pid)
-                if not m or sid not in tags[pid] or pid[:2] + "-" + pid[2:4] > args.max_month[2:]:
+                if not m or sid not in tags[pid] or (args.max_month and pid[:2] + "-" + pid[2:4] > args.max_month[2:]):
                     continue
                 if sid in tag_title(m["title"]):
                     rows.append((c, inf, pid, m["title"]))

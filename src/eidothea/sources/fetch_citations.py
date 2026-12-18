@@ -1,7 +1,6 @@
 """Fetch citation counts from the Semantic Scholar batch API for papers in a sweep catalog.
 
-    eidothea fetch-citations /tmp/oai/analysis_all/catalog.tsv.gz \
-        --out /tmp/oai/citations --max-created 2026-08-31 --primary cs.RO
+    eidothea fetch-citations data/sweeps/robotics/catalog.tsv.gz --out data/cites --primary cs.RO
 
 Unauthenticated access is rate limited and often answers 429; requests back off and the run is
 resumable (one ``chunk_NNNN.json`` per 500 ids). Output is ``<out>/citations.tsv``: arXiv id,
@@ -44,7 +43,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("catalog")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--max-created", default="2026-08-31")
+    ap.add_argument("--max-created", default="9999-12-31", help="YYYY-MM-DD: skip papers created after this (default: none)")
     ap.add_argument("--primary", default="cs.RO", help="only papers whose primary category matches; '' for all")  # noqa: E501
     ap.add_argument("--skip", default=None, help="citations.tsv from an earlier run; its ids are not requested again")  # noqa: E501
     args = ap.parse_args()

@@ -1,41 +1,62 @@
 # Eidothea
 
-Reproducible literature landscapes. Harvest paper metadata, probe topics, tag
-every paper with a field taxonomy, rank, and link it all into one graph of
-papers, topics and citations.
+[![ci](https://github.com/Kartikdangi1/eidothea/actions/workflows/ci.yml/badge.svg)](https://github.com/Kartikdangi1/eidothea/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Extracted from the research tooling of [Xarmony](https://github.com/Kartikdangi1/hil_serl_lite).
+Reproducible literature landscapes. Harvest paper metadata, probe topics, tag every paper with a
+field taxonomy, rank, and link it all into one graph of papers, topics and citations.
+
+It ships ready-made definitions for four areas, which you can use as they are or copy for your own field:
+
+| Field | Taxonomy (whole-field map) | Probe set (focused questions) |
+|---|---|---|
+| Robotics | `robotics`: every subfield of cs.RO | `robot_learning`: generative policies, action chunking, RL from demonstrations and interventions |
+| Humanoids | `humanoid`: by the parts a team builds; `actuator`: joint drives | `humanoid`: whole-body control, loco-manipulation, teleoperation, real-world RL |
+| ML → robotics | | `ml_transfer`: language-model and general-ML techniques that could transfer to robot policies |
+| Neuroscience | `neuro`: the whole field, ion channels to clinical imaging | `neuro`: brain findings on efficiency, creativity and reasoning |
 
 ```bash
 pip install -e ".[dev]"
 eidothea --help
 ```
 
-## A run, start to finish
+Python 3.10+ and `curl` on the path. Data goes to `./data` (or `$EIDOTHEA_DATA`), which is git-ignored.
+
+## Two ways in
+
+**Map a whole field.** Harvest every paper of a category, then tag it with a taxonomy:
 
 ```bash
-# 1. harvest every robotics preprint since a date (resumable, polite)
-eidothea harvest-arxiv-oai --set cs:cs:RO --from 2024-10-01 --out data/oai
+eidothea harvest-arxiv-oai --set cs:cs:RO --from 2024-10-01 --out data/harvest/cs_RO
+eidothea analyze-sweep data/harvest/cs_RO/records.jsonl.gz --since 2024-10-01 --out data/sweeps/robotics
+eidothea build-landscape-tables data/sweeps/robotics > data/robotics_tables.md
+```
 
-# 2. tag, count and rank it (use --taxonomy neuro --primary q-bio.NC for another field)
-eidothea analyze-robotics-sweep data/oai --out data/sweep
+Same for neuroscience: harvest `q-bio:q-bio:NC` (and bioRxiv with `harvest-biorxiv`), then
+`analyze-sweep --taxonomy neuro --primary q-bio.NC`. `--taxonomy humanoid` or `actuator` re-cuts a
+robotics harvest more finely; `body-map`, `robot-map` and `actuator-map` turn sweeps into reading lists.
 
-# 3. citation counts and citation edges
-eidothea fetch-citations  data/sweep/catalog.tsv.gz --out data/cites
-eidothea fetch-references data/sweep/catalog.tsv.gz --out data/refs
+**Follow a set of questions.** Run a probe set against the arXiv search API:
 
-# 4. link everything
-eidothea graph build data/sweep/catalog.tsv.gz \
+```bash
+eidothea scan-arxiv-topics --set neuro --out data/scans/neuro              # counts per half-year + top papers
+eidothea scan-arxiv-recent --set robot_learning --out data/scans/robot_learning   # every new paper; rerun to update
+eidothea build-catalog data/scans/neuro        # catalog.tsv, tables.md (growth per probe), papers.jsonl.gz
+eidothea trend-counts data/scans/robot_learning
+```
+
+## The graph
+
+```bash
+eidothea fetch-citations  data/sweeps/robotics/catalog.tsv.gz --out data/cites
+eidothea fetch-references data/sweeps/robotics/catalog.tsv.gz --out data/refs
+eidothea graph build data/sweeps/robotics/catalog.tsv.gz \
     --citations data/cites/citations.tsv --references data/refs/references.tsv \
-    --abstracts data/sweep/abstracts.jsonl.gz --also-tag neuro \
+    --abstracts data/sweeps/robotics/abstracts.jsonl.gz --also-tag neuro \
     --out data/graph.json.gz
 eidothea graph report data/graph.json.gz --out data/GRAPH.md
 eidothea graph export data/graph.json.gz --view topics --out data/topics.graphml   # Gephi
 ```
-
-Check the exact flags of each step with `--help`; steps 1 to 3 talk to the network.
-
-## The graph
 
 `eidothea.graph` builds a NetworkX `DiGraph`:
 
@@ -45,8 +66,8 @@ Check the exact flags of each step with `--help`; steps 1 to 3 talk to the netwo
 | topic | `topic:robotics/rl` | `cites` → paper | from `fetch-references` |
 | author | `author:Jane Doe` | `wrote` → paper | optional (`--authors`) |
 
-Topics are namespaced by taxonomy, so tagging the same papers with a second
-taxonomy (`--also-tag neuro`) links two landscapes through the papers they share.
+Topics are namespaced by taxonomy, so tagging the same papers with a second taxonomy
+(`--also-tag neuro`) links two landscapes through the papers they share.
 
 ```python
 from eidothea import graph
@@ -60,37 +81,61 @@ graph.topic_flow(g)             # which topic cites which
 graph.coupling_graph(g)         # papers linked by shared references
 ```
 
-Measured on the bundled-format robotics sweep (35,192 papers, two taxonomies):
-build 90 s (almost all of it regex-tagging 35k abstracts for the second
-taxonomy), report 2 s.
+On a robotics sweep of 35,192 papers with two taxonomies: build 90 s (almost all of it
+regex-tagging abstracts for the second taxonomy), report 2 s.
 
 ## Layout
 
 | Package | What it does |
 |---|---|
 | `eidothea.sources` | arXiv OAI, bioRxiv, OpenReview, Crossref, Semantic Scholar, PDF download |
-| `eidothea.probes` | arXiv API topic probes with per-half-year counts |
-| `eidothea.taxonomy` | field taxonomies (`robotics`, `neuro`, `humanoid`, `actuator`) as `(id, group, label, regex)` rows |
-| `eidothea.analysis` | tag/count/rank a harvest; body, robot and actuator maps; trends |
+| `eidothea.taxonomy` | field taxonomies as `(id, group, label, regex)` rows |
+| `eidothea.probes` | the probe engines; `probes.sets` holds one module of named queries per field |
+| `eidothea.analysis` | tag, count and rank a harvest; body, robot and actuator maps; trends |
 | `eidothea.graph` | the linked graph and its analytics |
 | `eidothea.report` | catalogs, Markdown tables, BibTeX |
+| `eidothea.arxiv` | the shared, rate-limited arXiv client |
 
-Data lives under `./data` or `$EIDOTHEA_DATA`. It is git-ignored.
+### Adding a field
+
+* **Taxonomy:** a module with `SUBFIELDS = [(id, group, label, regex), ...]` plus `tag` and
+  `tag_title` (copy `taxonomy/robotics_taxonomy.py`). Patterns are lowercase ASCII.
+* **Probe set:** a module with `PROBES = {name: arXiv query}`, and optionally `GROUPS`, `THEMES`
+  (catalog scoring) and `TRENDS` (see `probes/sets/__init__.py`).
+
+Built-in names go in `eidothea/taxonomy/` or `eidothea/probes/sets/`; anything importable works
+when passed as a dotted path (`--set mypkg.my_probes`).
 
 ## Rules
 
-- **Polite by construction.** At least 3 s between API requests, resumable runs, no parallel
-  requests to one host. If arXiv answers 406 or 429, read the notes in
-  `probes/scan_arxiv_papers.py` before changing anything.
+- **Polite by construction.** At least 3 s between arXiv requests, resumable runs, no parallel
+  requests to one host. Set `EIDOTHEA_CONTACT` to put a contact in the User-Agent. If arXiv answers
+  406 or 429 repeatedly, stop and retry later: see `eidothea/arxiv.py`.
 - **Metadata only.** PDFs are fetched for your own reading and never committed or redistributed.
-- **Evidence labels.** A claim from an abstract is not a finding; say which papers were read in full.
+  See [Data and terms of use](#data-and-terms-of-use).
+- **Evidence labels.** Counts and scores are triage. A claim from an abstract is not a finding;
+  say which papers were read in full.
 - **Taxonomy patterns stay lowercase ASCII** (the tagger lowercases text instead of using `re.I`); a test enforces it.
 
 ## Known limits
 
-- `scan-arxiv-papers` still carries theme buckets written for one robot-learning project; treat it as an example.
-- Some defaults name the `2026-10` sweep folders; pass paths explicitly for a new sweep.
+- Counts are keyword matches: arXiv relevance ranking and keyword queries both miss papers.
 - Citation edges cover references that have an arXiv id; others are counted and skipped.
-- Only `graph`, the taxonomies and the CLI have tests. The harvesters were moved here unchanged and are not yet tested offline.
+- The harvesters and probe engines talk to live APIs and are not tested offline; the graph,
+  taxonomies, probe sets, catalog and CLI are.
 
-MIT licensed.
+## Data and terms of use
+
+The code is MIT licensed. The data it fetches is not covered by that licence: arXiv metadata is
+CC0, but abstracts and PDFs belong to their authors under the licence each paper chose; bioRxiv,
+Crossref, OpenReview and Semantic Scholar have their own terms. Keep harvested data out of the
+repository (`data/` is git-ignored) and check those terms before sharing any of it.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
+If you use Eidothea in research, please cite it ([CITATION.cff](CITATION.cff)).
+
+## License
+
+[MIT](LICENSE)

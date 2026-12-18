@@ -1,9 +1,9 @@
 """Subfield taxonomy of robotics for tagging papers by title + abstract.
 
-Used by ``analyze_robotics_sweep.py``. Each entry is ``(id, group, label, regex)``; a paper can carry
+Used by ``eidothea analyze-sweep`` (the default taxonomy) and ``eidothea graph``. Each entry is ``(id, group, label, regex)``; a paper can carry
 many tags. The regexes are deliberately broad (recall over precision): they are a triage aid for
-counting and for choosing what to read, not a classifier. Groups cover the whole field so that
-nothing is left out just because this repo does not touch it.
+counting and for choosing what to read, not a classifier. Groups cover the whole field, not one
+research niche.
 """
 
 # ruff: noqa: E501  (regex and query tables read better on one line)
@@ -171,7 +171,7 @@ SUBFIELDS: list[tuple[str, str, str, str]] = [
      r"safety standard|certif|liability|formal verification"),
 ]
 
-# Every pattern is lowercase ASCII (tests/test_taxonomy_patterns.py), so the text is lowercased once and
+# Every pattern is lowercase ASCII (tests/test_taxonomy.py), so the text is lowercased once and
 # matched without re.I, which is ~3x faster over a full harvest.
 _COMPILED = [(i, g, lab, re.compile(rx)) for i, g, lab, rx in SUBFIELDS]
 

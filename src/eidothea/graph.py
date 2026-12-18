@@ -12,7 +12,7 @@ the two landscapes; a ``cites`` edge between papers of different topics is what 
 
 Inputs are the files the rest of the toolkit already writes:
 
-* ``catalog.tsv[.gz]``   from ``eidothea analyze-robotics-sweep`` (id, created, categories, tags, ...)
+* ``catalog.tsv[.gz]``   from ``eidothea analyze-sweep`` (id, created, categories, tags, ...)
 * ``citations.tsv[.gz]`` from ``eidothea fetch-citations``       (id, citations, influential)
 * ``references.tsv[.gz]`` from ``eidothea fetch-references``     (src, dst)
 * ``abstracts.jsonl[.gz]`` from the harvesters                   (id, title, authors, abstract)

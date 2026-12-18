@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use Eidothea in your research, please cite it as below."
+title: "Eidothea: reproducible literature landscapes"
+abstract: >-
+  Harvest paper metadata, probe topics, tag every paper with a field taxonomy, rank,
+  and link it all into one graph of papers, topics and citations.
+type: software
+authors:
+  - given-names: Kartik
+    family-names: Dangi
+    email: kartikdangide@gmail.com
+repository-code: "https://github.com/Kartikdangi1/eidothea"
+license: MIT
+version: 0.1.0
+keywords:
+  - literature review
+  - bibliometrics
+  - arXiv
+  - robotics
+  - neuroscience
+  - citation graph

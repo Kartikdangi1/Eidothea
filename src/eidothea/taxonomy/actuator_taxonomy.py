@@ -1,7 +1,7 @@
 """Taxonomy of actuator and joint-drive research, for tagging papers by title + abstract.
 
 Same contract as ``robotics_taxonomy.py`` (``SUBFIELDS``, ``tag``, ``tag_title``), so it plugs into
-``analyze_robotics_sweep.py --taxonomy actuator_taxonomy`` and into ``actuator_map.py``. Each entry is
+``analyze-sweep --taxonomy actuator`` and into ``actuator_map.py``. Each entry is
 ``(id, group, label, regex)``; a paper can carry many tags. The regexes are broad (recall over
 precision): a triage aid for counting and for choosing what to read, not a classifier.
 
@@ -163,7 +163,7 @@ SUBFIELDS: list[tuple[str, str, str, str]] = [
      r"soft exosuit|wearable actuator|supernumerary"),
 ]
 
-# Every pattern is lowercase ASCII (tests/test_taxonomy_patterns.py), so the text is lowercased once and
+# Every pattern is lowercase ASCII (tests/test_taxonomy.py), so the text is lowercased once and
 # matched without re.I, which is ~3x faster over a full harvest.
 _COMPILED = [(i, g, lab, re.compile(rx)) for i, g, lab, rx in SUBFIELDS]
 

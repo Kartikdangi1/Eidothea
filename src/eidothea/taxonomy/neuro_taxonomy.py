@@ -1,10 +1,10 @@
 """Subfield taxonomy of neuroscience for tagging papers by title + abstract.
 
-Used by ``analyze_robotics_sweep.py --taxonomy neuro_taxonomy`` (the analysis script is field-agnostic;
-the name is historical). Each entry is ``(id, group, label, regex)``; a paper can carry many tags. The
+Used by ``eidothea analyze-sweep --taxonomy neuro`` and ``eidothea graph build --also-tag neuro``.
+Each entry is ``(id, group, label, regex)``; a paper can carry many tags. The
 regexes are deliberately broad (recall over precision): they are a triage aid for counting and for
 choosing what to read, not a classifier. Groups cover the whole field, from ion channels to clinical
-imaging to brain-inspired AI, so that nothing is left out just because this repo does not touch it.
+imaging to brain-inspired AI, not one research niche.
 The clinical-imaging group is kept explicit on purpose: a large share of arXiv papers that mention
 "brain" are MRI classification or segmentation papers, and separating them keeps the core
 neuroscience counts honest.
@@ -135,7 +135,7 @@ SUBFIELDS: list[tuple[str, str, str, str]] = [
      r"neuroethic|neurorights|neural data (privacy|protection)|mental privacy|cognitive liberty|brain data|neurotechnolog.{0,40}(ethic|regulat|policy|society)|neuroscience.{0,30}(ethic|society)"),
 ]
 
-# Every pattern is lowercase ASCII (tests/test_taxonomy_patterns.py), so the text is lowercased once and
+# Every pattern is lowercase ASCII (tests/test_taxonomy.py), so the text is lowercased once and
 # matched without re.I, which is ~3x faster over a full harvest.
 _COMPILED = [(i, g, lab, re.compile(rx)) for i, g, lab, rx in SUBFIELDS]
 

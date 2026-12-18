@@ -1,7 +1,7 @@
 """Whole-humanoid taxonomy: one group per sub-repository of an open-source humanoid (RoboParty RPO layout).
 
 Same contract as ``robotics_taxonomy.py`` and ``actuator_taxonomy.py`` (``SUBFIELDS``, ``tag``, ``tag_title``), so it
-plugs into ``robot_map.py`` and ``analyze_robotics_sweep.py --taxonomy humanoid_taxonomy``.
+plugs into ``robot-map`` and ``analyze-sweep --taxonomy humanoid``.
 
 Groups follow the repositories a team has to staff to build one complete robot:
 
@@ -18,7 +18,7 @@ Groups follow the repositories a team has to staff to build one complete robot:
                           deformable objects, imitation and diffusion policies; reused from ``robotics_taxonomy.py``
 
 Each entry is ``(id, group, label, regex)``. Regexes are broad (recall over precision) and lowercase ASCII
-(tests/test_taxonomy_patterns.py). They are a triage aid for counting and for choosing what to read, not a classifier.
+(``tests/test_taxonomy.py``). They are a triage aid for counting and for choosing what to read, not a classifier.
 """
 
 # ruff: noqa: E501  (regex tables read better on one line)

@@ -9,33 +9,31 @@ from eidothea import __version__
 
 # command -> (module, one-line help). Order is the order of a normal run.
 COMMANDS: dict[str, tuple[str, str]] = {
-    # harvest
+    # harvest whole fields
     "harvest-arxiv-oai": ("sources.harvest_arxiv_oai", "bulk arXiv metadata for a category set (OAI-PMH)"),
-    "harvest-biorxiv": ("sources.harvest_biorxiv", "bioRxiv metadata for a date range"),
-    "fetch-openreview": ("sources.fetch_openreview", "OpenReview venue submissions"),
+    "harvest-biorxiv": ("sources.harvest_biorxiv", "bioRxiv metadata for a subject and date range"),
+    "fetch-openreview": ("sources.fetch_openreview", "public OpenReview submissions of a venue"),
     "crossref-scan": ("sources.crossref_scan", "journal articles from Crossref"),
     "fetch-citations": ("sources.fetch_citations", "citation counts (Semantic Scholar)"),
     "fetch-references": ("sources.fetch_references", "citation edges: who cites whom (Semantic Scholar)"),
-    # probe
-    "scan-arxiv-topics": ("probes.scan_arxiv_topics", "topic probes: counts per half-year + top papers"),
-    "scan-arxiv-neuro": ("probes.scan_arxiv_neuro", "neuroscience / cognition probes"),
-    "scan-arxiv-monthly": ("probes.scan_arxiv_monthly", "per-month counts for a query"),
-    "scan-arxiv-papers": ("probes.scan_arxiv_papers", "theme-bucket scan of recent papers"),
+    # probe questions (probe sets: robot_learning, humanoid, ml_transfer, neuro)
+    "scan-arxiv-topics": ("probes.topics", "a probe set: counts per window + most relevant papers"),
+    "scan-arxiv-recent": ("probes.recent", "a probe set: every new paper, updated incrementally"),
+    "scan-arxiv-monthly": ("probes.monthly", "one query, month by month, full records"),
     # analyse
-    "analyze-robotics-sweep": ("analysis.analyze_robotics_sweep", "tag, count and rank a full harvest (--taxonomy)"),
-    "trend-counts": ("analysis.trend_counts", "share of papers per trend, first vs last six months"),
-    "body-map": ("analysis.body_map", "papers by body system"),
+    "analyze-sweep": ("analysis.analyze_sweep", "tag, count and rank a harvest with a taxonomy"),
+    "trend-counts": ("analysis.trend_counts", "share of a scan's papers per trend, first vs last months"),
+    "body-map": ("analysis.body_map", "papers by body system, beside their robot counterpart"),
     "robot-map": ("analysis.robot_map", "papers by robot subsystem"),
     "actuator-map": ("analysis.actuator_map", "papers by actuator technology"),
     # link
     "graph": ("graph", "build / report / export the linked literature graph (NetworkX)"),
     # publish
+    "build-catalog": ("report.build_catalog", "ranked catalog and growth tables from a scan"),
     "build-landscape-tables": ("report.build_landscape_tables", "Markdown tables for a landscape document"),
-    "build-literature-catalog": ("report.build_literature_catalog", "ranked catalog from a theme scan"),
-    "build-neuro-catalog": ("report.build_neuro_catalog", "ranked catalog from the neuro probes"),
-    "build-papers-bibliography": ("report.build_papers_bibliography", "BibTeX + manifest for cited papers"),
-    "download-arxiv-pdfs": ("sources.download_arxiv_pdfs", "PDFs for your own reading (never redistributed)"),
-    "download-cited-papers": ("sources.download_cited_papers", "PDFs for every paper in a manifest"),
+    "build-bibliography": ("report.build_bibliography", "BibTeX + manifest for a list of arXiv ids"),
+    "tex-to-unicode": ("report.tex_to_unicode_md", "TeX in Markdown to plain Unicode, for viewers without math"),
+    "download-pdfs": ("sources.download_pdfs", "PDFs for your own reading (never redistributed)"),
 }
 
 

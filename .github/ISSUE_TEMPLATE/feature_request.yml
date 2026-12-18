@@ -1,0 +1,15 @@
+name: Feature or new field
+description: A new taxonomy, probe set, data source or command
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to map or do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: For a new field, the subfields or probes you have in mind and where the papers come from.

@@ -1,6 +1,6 @@
 """Fetch each paper's reference list from the Semantic Scholar batch API (citation *edges*).
 
-    eidothea fetch-references catalog.tsv.gz --out /tmp/refs
+    eidothea fetch-references data/sweeps/robotics/catalog.tsv.gz --out data/refs
 
 ``fetch-citations`` gets counts; this gets who cites whom, which ``eidothea graph`` needs.
 Writes ``references.tsv`` with ``src<TAB>dst`` arXiv ids (references without an arXiv id are

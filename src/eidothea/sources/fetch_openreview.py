@@ -3,7 +3,7 @@
     export OPENREVIEW_USERNAME=you@example.org
     export OPENREVIEW_PASSWORD=...          # read from the environment, never from the command line
     eidothea fetch-openreview --venue ICLR.cc/2027/Conference \
-        --out /tmp/openreview/iclr2027
+        --out data/openreview/iclr2027
 
 Why: ICLR keeps every submission public on OpenReview during double-blind review
 (``public_submissions`` is true in the venue's group settings, and withdrawn and desk-rejected

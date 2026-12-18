@@ -1,12 +1,11 @@
 """Tag, count and rank a full arXiv harvest (robotics by default; ``--taxonomy`` selects another field).
 
-    eidothea harvest-arxiv-oai --set cs:cs:RO --from 2024-10-01 \
-        --out /tmp/oai/cs_RO
-    eidothea analyze-robotics-sweep /tmp/oai/cs_RO/records.jsonl.gz \
-        --out /tmp/oai/analysis
+    eidothea harvest-arxiv-oai --set cs:cs:RO --from 2024-10-01 --out data/harvest/cs_RO
+    eidothea analyze-sweep data/harvest/cs_RO/records.jsonl.gz --since 2024-10-01 --out data/sweeps/robotics
 
-Reads one or more ``records.jsonl.gz`` files (from ``harvest_arxiv_oai.py``), keeps papers created
-on or after ``--since``, tags each with the subfield taxonomy (``robotics_taxonomy.py``), and writes
+Reads one or more ``records.jsonl.gz`` files (from ``harvest-arxiv-oai``, ``harvest-biorxiv`` or
+``scan-arxiv-monthly``), keeps papers created on or after ``--since`` (default: 24 months ago), tags
+each with a subfield taxonomy (``--taxonomy``, default ``robotics``), and writes
 
 * ``catalog.tsv.gz``: every paper (id, created, categories, tags, salience, venue, code, title);
 * ``summary.json``: per-subfield counts and growth, monthly totals, category cross-lists, venues;
@@ -15,13 +14,15 @@ on or after ``--since``, tags each with the subfield taxonomy (``robotics_taxono
 Salience is a crude reading-priority score (accepted at a top venue, code or project page, a prize
 or oral, many authors, a journal reference). It is not quality: new papers have no venue yet.
 
-Other fields: ``--taxonomy neuro_taxonomy --primary q-bio.NC`` runs the same analysis on a neuroscience
-harvest (see ``data/papers/neuro_sweep_2026-10/``). ``--taxonomy`` names a module in this
-directory with ``SUBFIELDS``, ``tag`` and ``tag_title``; ``--primary`` is the category whose
-primary-listed papers are ranked first in each subfield's reading list.
+Other fields: ``--taxonomy neuro --primary q-bio.NC`` runs the same analysis on a neuroscience
+harvest, ``--taxonomy humanoid`` or ``actuator`` on robotics again with finer subfields.
+``--taxonomy`` is a built-in name (``eidothea.taxonomy``) or a module path with ``SUBFIELDS``, ``tag``
+and ``tag_title``; ``--primary`` is the category whose primary-listed papers are ranked first in
+each subfield's reading list.
 
 Also writes ``abstracts.jsonl.gz``: one full record per paper (authors up to six, comments, journal
-reference, DOI, abstract), the file the sweeps ship so the catalog can be re-tagged without re-harvesting.
+reference, DOI, abstract), so the catalog can be re-tagged or mapped (``body-map``, ``robot-map``,
+``actuator-map``) without harvesting again.
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ import multiprocessing as mp
 import re
 import sys
 from pathlib import Path
+
+from eidothea import dates
 
 from eidothea.taxonomy.robotics_taxonomy import SUBFIELDS, tag, tag_title  # noqa: E402
 
@@ -86,7 +89,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("records", nargs="+")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--since", default="2024-10-01")
+    ap.add_argument("--since", default=dates.months_ago(24) + "-01", help="YYYY-MM-DD (default: 24 months ago)")
     ap.add_argument("--top", type=int, default=80)
     ap.add_argument("--taxonomy", default="robotics_taxonomy")
     ap.add_argument("--primary", default="cs.RO")

@@ -1,36 +1,19 @@
-"""Neuroscience / brain-inspired probes against the arXiv API: counts per half-year plus top papers.
+"""Neuroscience and cognition findings that could make learning systems cheaper, more creative or better at reasoning.
 
-    eidothea scan-arxiv-neuro --out /tmp/api/neuro
-    eidothea build-neuro-catalog /tmp/api/neuro
+Topic probes for ``eidothea scan-arxiv-topics --set neuro``. Probe names carry their group:
 
-Companion to ``scan_arxiv_topics.py`` (same machinery, same output layout) for a different question:
-*which findings about how brains compute could make our networks cheaper or better?* Three groups:
-
-* ``eff_*``  efficiency: sparse activity, dendrites, spikes, local learning rules, predictive coding,
+* ``eff_``  efficiency: sparse activity, dendrites, spikes, local learning rules, predictive coding,
   replay and consolidation, neuromodulation, plasticity, energy budgets, modularity, critical dynamics;
-* ``cre_*``  creativity: divergent thinking, novelty and open-endedness, insight, analogy, the default
-  mode network, how to measure creativity in models;
-* ``rea_*``  reasoning: System 1 / System 2, latent and recurrent-depth reasoning, working memory,
-  neuro-symbolic and compositional methods, cognitive maps and planning, metacognition.
+* ``cre_``  creativity: divergent thinking, novelty and open-endedness, insight, analogy, measuring
+  creativity in models;
+* ``rea_``  reasoning: System 1 / System 2, latent and recurrent-depth reasoning, working memory,
+  neuro-symbolic and compositional methods, cognitive maps and planning, metacognition;
+* ``bri_``  bridge: brain-inspired robot and motor control, embodied cognition.
 
-Probes are phrased to keep the machine-learning side of each topic (an "and" with a model, network or
-agent term) so that pure wet-lab neuroscience does not drown the counts. Output:
-``<out>/<probe>.jsonl`` (top papers, full abstracts) and ``<out>/counts.json`` (per-window counts,
-total, query). Requests are at least 3.5 seconds apart; finished probes are skipped on restart.
+Each query keeps a machine-learning term next to the neuroscience term (``NET`` is a ready-made
+clause), so that wet-lab neuroscience does not drown the counts. For the whole field rather than
+these questions, harvest ``q-bio.NC`` and bioRxiv and tag with ``taxonomy/neuro_taxonomy.py``.
 """
-
-# ruff: noqa: E501  (regex and query tables read better on one line)
-
-from __future__ import annotations
-
-import argparse
-import json
-import sys
-import urllib.parse
-from pathlib import Path
-
-from eidothea.probes.scan_arxiv_monthly import API, get, parse  # noqa: E402
-from eidothea.probes.scan_arxiv_topics import ALL, WINDOWS  # noqa: E402
 
 NET = '(abs:"neural network*" OR abs:"deep learning" OR abs:"deep network*" OR abs:"language model*" OR abs:"reinforcement learning" OR abs:"artificial neural")'
 
@@ -82,37 +65,30 @@ PROBES: dict[str, str] = {
     "bri_embodied_cognition": '(abs:"embodied" OR abs:"sensorimotor") AND (abs:brain OR abs:cortex OR abs:"neuroscience") AND (abs:"learning" OR abs:"policy")',
 }
 
+PREFIXES = {"eff": "efficiency", "cre": "creativity", "rea": "reasoning", "bri": "bridge to robotics"}
+GROUPS: dict[str, tuple[str, ...]] = {
+    label: tuple(k for k in PROBES if k.startswith(p + "_")) for p, label in PREFIXES.items()}
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--top", type=int, default=100)
-    ap.add_argument("--only", nargs="*", default=None)
-    args = ap.parse_args()
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    counts_path = out / "counts.json"
-    counts = json.loads(counts_path.read_text()) if counts_path.exists() else {}
-    for name, q in PROBES.items():
-        if args.only and name not in args.only:
-            continue
-        if (out / f"{name}.jsonl").exists() and name in counts:
-            continue
-        per = []
-        for label, a, b in WINDOWS:
-            params = {"search_query": f"({q}) AND submittedDate:[{a} TO {b}]", "start": 0,
-                      "max_results": 1}
-            _, total = parse(get(f"{API}?{urllib.parse.urlencode(params)}"))
-            per.append([label, total])
-        params = {"search_query": f"({q}) AND submittedDate:[{ALL[0]} TO {ALL[1]}]", "start": 0,
-                  "max_results": args.top, "sortBy": "relevance", "sortOrder": "descending"}
-        rows, total = parse(get(f"{API}?{urllib.parse.urlencode(params)}"))
-        (out / f"{name}.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
-        counts[name] = {"windows": per, "total": total, "query": q}
-        counts_path.write_text(json.dumps(counts, indent=1))
-        print(f"{name}: total {total}; per window {[c for _, c in per]}", flush=True)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+# Reading-priority score for ``build-catalog``: (regex over lowercased title + abstract, weight, theme).
+# Rewards a reported cost or sample-efficiency number, a claim against a baseline, a control or RL
+# setting, and the mechanisms the probes are about. Triage, not quality.
+THEMES = [
+    (r"\bflops?\b|energy|power consumption|low-power|latency|memory footprint|parameter[- ]efficien|"
+     r"fewer parameters|compute[- ]efficien|speed-?up|\bmacs?\b|synaptic operations|sparsity", 3, "cost"),
+    (r"sample[- ]efficien|data[- ]efficien|few-shot|one-shot|fewer (samples|examples|trials)|"
+     r"learns? (quickly|faster|from few)", 3, "sample"),
+    (r"outperform|surpass|state-of-the-art|matches? (the )?(performance|accuracy)|comparable (accuracy|performance)|"
+     r"without (any )?(loss|degradation)|improves? (over|upon)", 2, "beats"),
+    (r"robot|manipulation|motor control|continuous control|locomotion|\bpolic(y|ies)\b|control task", 2, "control"),
+    (r"reinforcement learning|\brl\b|actor-critic|q-learning|reward", 1, "rl"),
+    (r"online learning|continual|lifelong|plasticity|forgetting|replay|consolidation", 2, "continual"),
+    (r"local (learning|rule)|hebbian|three-factor|forward-forward|without backprop|backpropagation-free|"
+     r"biologically plausible", 2, "local"),
+    (r"spik|neuromorphic|event-driven|dendrit|sparse (coding|activation|activity|representation)", 2, "bio_mech"),
+    (r"adaptive (computation|compute|depth)|early exit|dynamic (depth|compute)|test-time|"
+     r"latent (reasoning|thought)|recurrent depth|looped|think(ing)? (longer|harder)", 2, "adaptive"),
+    (r"creativ|divergent|novelty|open-ended|quality-diversity|insight|analog", 1, "creative"),
+    (r"reasoning|system 2|working memory|neuro-?symbolic|compositional|abstraction|planning|"
+     r"metacognit", 1, "reason"),
+    (r"we (propose|introduce|present|show|find|demonstrate)", 1, "claim"),
+]
