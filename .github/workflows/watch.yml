@@ -36,7 +36,7 @@ jobs:
           python-version: "3.13"
       - run: pip install -e .
       - name: Restore the paper store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: watch-data
           key: eidothea-watch-${{ github.run_id }}
@@ -58,7 +58,7 @@ jobs:
           done
       - name: Save the paper store
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: watch-data
           key: eidothea-watch-${{ github.run_id }}
